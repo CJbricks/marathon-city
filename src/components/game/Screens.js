@@ -6,8 +6,10 @@
 // Nuggets stripes and the gold frame. Austin passes theme="Austin", which
 // adds the theme-austin class and swaps those colors for burnt orange.
 // Tokyo passes theme="Tokyo": navy, white pinstripes, a red disc, gold
-// trim, and a slab serif on the title only. The picker enables every
-// name in OPEN_THEMES. Flagstaff and New York stay SOON.
+// trim, and a slab serif on the title only. Flagstaff passes
+// theme="Flagstaff": dark-sky navy, sandstone, neon amber, and a condensed
+// gothic on the title only. The picker enables every name in OPEN_THEMES.
+// New York stays SOON.
 
 import { useEffect, useState } from "react";
 import { normalizeCityCode } from "@/lib/cityCode";
@@ -231,8 +233,9 @@ export function NameScreen({ initial, notice, onNext, onBack }) {
 
 export function PickerScreen({ city = "Denver", onNext, onBack }) {
   // The card the person last chose. A fresh city starts on Denver, which
-  // keeps the gold frame until they tap Austin or Tokyo. A locked name
-  // is not a card they can land on, so Flagstaff falls through to Denver.
+  // keeps the gold frame until they tap Austin, Tokyo, or Flagstaff. A
+  // locked name is not a card they can land on, so New York falls through
+  // to Denver.
   const [selected, setSelected] = useState(() => {
     const wanted = String(city || "").toUpperCase();
     return OPEN.has(wanted) ? wanted : "DENVER";

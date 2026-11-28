@@ -1,10 +1,11 @@
 // Which set of drawings a city uses.
 //
-// The save stores a city name ("Denver", "Austin", or "Tokyo"). This file
-// turns that name into the object paintScene draws with. The rules, the
-// database, and the city code do not know about pixels. Adding a city is
-// a new file in this folder, one line in THEMES, and one name in names.js.
-// Tokyo is the worked example. See docs/NOTES.md.
+// The save stores a city name ("Denver", "Austin", "Tokyo", or "Flagstaff").
+// This file turns that name into the object paintScene draws with. The
+// rules, the database, and the city code do not know about pixels. Adding
+// a city is a new file in this folder, one line in THEMES, and one name
+// in names.js. Tokyo is the worked example. Flagstaff followed it. See
+// docs/NOTES.md.
 //
 // Austin's library, gallery, and bakery are the exception to "art only".
 // Their thresholds live in rules.js under cities.Austin, and simulate.js
@@ -37,6 +38,7 @@
 //   drawHorizon   optional. (pen, horizonY, light) paints the distance
 //                 behind the city instead of the shared seven-peak ridge.
 //                 Tokyo uses it for a faded architectural skyline.
+//                 Flagstaff uses it for the San Francisco Peaks.
 //                 Omit it and the ridge runs.
 //
 // night is true at dusk and night. Denver's landmark painter ignores it.
@@ -47,6 +49,7 @@
 
 import { austinTheme } from "./austin";
 import { denverTheme } from "./denver";
+import { flagstaffTheme } from "./flagstaff";
 import { tokyoTheme } from "./tokyo";
 
 export { OPEN_THEMES, PICKER_CITIES, resolveTheme, themeClass } from "./names";
@@ -55,6 +58,7 @@ const THEMES = {
   Denver: denverTheme,
   Austin: austinTheme,
   Tokyo: tokyoTheme,
+  Flagstaff: flagstaffTheme,
 };
 
 export function themeFor(name) {

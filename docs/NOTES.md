@@ -38,7 +38,7 @@ src/components/game/sceneLayout.js  Picture size and the isometric lot math (128
 src/components/game/rotation.js    Quarter-turns of the view. Does not edit the save.
 src/components/game/pixelPen.js    The shared pixel pen every theme draws with.
 src/components/game/streets.js     Sidewalks, curbs, and asphalt. Colors come from the theme.
-src/components/game/themes/        One file per city. Denver, Austin, and Tokyo. names.js is the allow-list. tokyoSkyline.js is Tokyo's horizon.
+src/components/game/themes/        One file per city. Denver, Austin, Tokyo, and Flagstaff. names.js is the allow-list. tokyoSkyline.js is Tokyo's horizon. flagstaffSkyline.js is Flagstaff's peaks.
 src/components/game/overlaySprites.js  Cars, people, crane, transit. Same pixel scale as the city.
 src/components/game/pixelScene.js  Paints the backdrop and the grid, then asks the theme to draw.
 src/components/game/gridFit.js    Opening scale, pinch focal point, and the pan clamp.
@@ -81,7 +81,7 @@ Someone opens `/`.
 
 A person can keep three cities. Each one is a row in `city_saves` with its own `save_id`. The browser cookie is still only the user id. `active` is which of the three is on screen.
 
-The name is a label they type ("Training block", "CJ's Denver"), at most 24 characters. A blank name is refused. The theme is the city they picked: Denver, Austin, or Tokyo. The bottom bar shows the name so the three cities are easy to tell apart.
+The name is a label they type ("Training block", "CJ's Denver"), at most 24 characters. A blank name is refused. The theme is the city they picked: Denver, Austin, Tokyo, or Flagstaff. The bottom bar shows the name so the saves are easy to tell apart.
 
 What a save stores: the name, the theme, all-history or a start date, the race date and race name if they set one, the runs that belong to that city, and that city's own `last_synced_at`. Log run and the first-load Strava pull write runs onto the active save only. The same Strava id can sit on two saves. Inside one save, a repeat of that id is still ignored.
 
@@ -234,11 +234,11 @@ A car is not drawn on top of every building. The ground (streets and lawns) is o
 
 One 1280×1000 texture is about 5 MB. Phones allow at least 4096×4096. The city does not need to be split into chunks. The sky picture grows to cover a tall screen, and `fitBackdropExtras` trims that growth so the upload stays inside 4096. A flat rectangle of sky and prairie sits behind it and covers any gap.
 
-The theme seam is `src/components/game/themes/`. `themeFor("Denver")` returns the Denver object. `themeFor("Austin")` returns the Austin object. `themeFor("Tokyo")` returns the Tokyo object. `paintScene` asks that object to draw buildings, landmarks, parks, and side quests, and it reads the object's colors for the prairie, the hills, and the streets. The save's `city` field is the name that gets passed in (`"Denver"`, `"Austin"`, or `"Tokyo"`). The name the person typed for the save is a label on the bottom bar. It is not the theme. An unknown name paints Denver, so a typo does not draw an empty picture. `sceneSignature` includes the theme name, so the cached texture is thrown away when the theme changes and kept when a car moves.
+The theme seam is `src/components/game/themes/`. `themeFor("Denver")` returns the Denver object. `themeFor("Austin")` returns the Austin object. `themeFor("Tokyo")` returns the Tokyo object. `themeFor("Flagstaff")` returns the Flagstaff object. `paintScene` asks that object to draw buildings, landmarks, parks, and side quests, and it reads the object's colors for the prairie, the hills, and the streets. The save's `city` field is the name that gets passed in (`"Denver"`, `"Austin"`, `"Tokyo"`, or `"Flagstaff"`). The name the person typed for the save is a label on the bottom bar. It is not the theme. An unknown name paints Denver, so a typo does not draw an empty picture. `sceneSignature` includes the theme name, so the cached texture is thrown away when the theme changes and kept when a car moves.
 
 ## How a theme is chosen, stored, and drawn
 
-The picker is the only place a person chooses a theme. Denver, Austin, and Tokyo are enabled. Flagstaff and New York still say SOON. The card that used to say Boulder now says Flagstaff, and it is still locked. Tapping a card does not build the city yet. NEXT writes the choice onto the draft (`"Tokyo"`, `"Austin"`, or `"Denver"`), and that draft is what Strava, the start date, and the race question keep. The title-screen **Demo city** button still builds Denver. The DEMO button on the Strava step uses whatever the picker just chose, so a Tokyo demo is the sample log drawn with Tokyo's art.
+The picker is the only place a person chooses a theme. Denver, Austin, Tokyo, and Flagstaff are enabled. New York still says SOON. The card that used to say Boulder now says Flagstaff, and that card is open. Tapping a card does not build the city yet. NEXT writes the choice onto the draft (`"Flagstaff"`, `"Tokyo"`, `"Austin"`, or `"Denver"`), and that draft is what Strava, the start date, and the race question keep. The title-screen **Demo city** button still builds Denver. The DEMO button on the Strava step uses whatever the picker just chose, so a Flagstaff demo is the sample log drawn with Flagstaff's art.
 
 `POST /api/city` checks the name with `resolveTheme` in `themes/names.js`. A missing name is Denver, which is why an old client and an old save still get the Mile High city. A name that is not in `OPEN_THEMES` is refused. The row stores the canonical name (`"Austin"`, not `"austin"`). City codes do not include the theme. Opening a code opens that save, and the save already knows its city.
 
@@ -295,7 +295,68 @@ The red disc stays a plain circle in the upper sky, and it is skipped once the s
 
 A machiya in the city is close enough for two things the distant houses only hint at. The windows are shoji: most of the opening is pale paper, with a wood bar and a mullion, not the dark glass an office uses. The engawa is a wooden deck, two posts, and a thin tile roof stuck out past the front wall. It is kept below the main eaves, or a short house would wear the porch on its head. The noren still hangs in that opening. It is color panels, not a word.
 
-Denver has no `drawHorizon`, so the seven-peak ridge still runs, snow and all. Austin has no `drawHorizon` either. Its snow line sits above the peaks, so the same ridge stays a low hill. Neither background reads this file.
+Denver has no `drawHorizon`, so the seven-peak ridge still runs, snow and all. Austin has no `drawHorizon` either. Its snow line sits above the peaks, so the same ridge stays a low hill. Neither background reads this file. Flagstaff does not read it either. Its horizon is the next section.
+
+## How Flagstaff was added
+
+Flagstaff followed Tokyo. The mile numbers stay shared. A 100-mile run is still `unionStation`. In Flagstaff that slot is drawn as the Historic Flagstaff Depot. The simulator still writes the slot key. The name on the card lives in `landmarkNames.js`. The theme's `labels` map spreads `labelsFor("Flagstaff")` from that file, then adds the park and side-quest names, which do not open a card.
+
+Flagstaff has two extras, and both follow the library, not a new rule. `rules.cities.Flagstaff.landmarks.heritageSquare.cumulativeRunMiles` is 250. That is the same number that starts the Weatherford, and it is a different slot: the hotel is still the shared capitol, and it still needs the next 13.1 miles. `walkupSkydome.cumulativeRunMiles` is 500, the same line as the library and the Skytree. `simulate.js` already walks any city landmark that has `cumulativeRunMiles`, so neither one needed its own `if`. The gallery and the bakery stay on Austin's keys. Flagstaff's block does not list them, and it does not list the Skytree, so a Flagstaff replay does not earn them.
+
+What changed for Flagstaff, and only that:
+
+| Piece | Where | What Flagstaff did |
+| --- | --- | --- |
+| Drawings and names | `themes/flagstaff.js`, `themes/flagstaffSkyline.js`, and `landmarkNames.js` | Silhouettes, the peaks, and the seven real names the card shows |
+| Register the painter | `themes/index.js` | `THEMES.Flagstaff` |
+| Let the API accept the name | `themes/names.js` | `"Flagstaff"` in `OPEN_THEMES` |
+| Picker card | `Screens.js` `CITIES` | The Flagstaff card was already there, marked soon. Opening the name turns it into a button. New York stays soon |
+| Frame | `globals.css` `.theme-flagstaff` | Dark-sky navy, sandstone, neon amber, ponderosa green |
+| Title face | `layout.js` and the two CSS rules | Oswald, a condensed gothic, on `.pixel-title` and `.hud-name` only while Flagstaff is active |
+| Extra lots | `rules.js` `cities.Flagstaff` | Heritage Square at 250 lifetime miles, Walkup Skydome at 500 |
+
+Slots Flagstaff paints, using the same unlocks except the two extras:
+
+| Slot | Flagstaff |
+| --- | --- |
+| State Capitol (250 mi, then 13.1 mi to build) | Weatherford Hotel |
+| Union Station (100 mi) | Historic Flagstaff Depot |
+| Courthouse (12 runs in 30 days) | Lowell Observatory |
+| Art Museum (5-mile run after 20 runs) | Riordan Mansion |
+| Cathedral (one per 200 run miles, no cap) | Hotel Monte Vista |
+| Heritage Square (250 run miles, Flagstaff only) | Heritage Square, its own lot |
+| Walkup Skydome (500 run miles, Flagstaff only) | Walkup Skydome, its own lot |
+| Half marathon, in order | Arizona Trail, Museum of Northern Arizona, The Arboretum at Flagstaff |
+| Full marathon, in order | Babbitt Brothers Building, then Orpheum Theater |
+| Parks, in order | Buffalo Park, Thorpe Park, Wheeler Park |
+| Rides, 10 / 25 / 50 | Fort Tuthill, Schultz Pass, Elden Lookout Trail |
+| Walks, 10 / 25 / 50 | Aspen Avenue, South Beaver Street, Walnut Canyon |
+
+Ordinary buildings follow the same rings. A rowhouse is an A-frame cabin: wood and volcanic stone, a steep shake roof, and a ponderosa in the yard. Mixed-use is a Route 66 motel or brick shop, with a neon band and a motor-court canopy. Offices are red sandstone and brick mid-rises. A skyscraper is a tall timber-and-stone lodge. It is not a glass tower. Nothing in the Flagstaff file draws an NAU mark, an Aravaipa mark, a Cocodona mark, or a Route 66 shield. The neon blade on the Monte Vista is blank. The arch at Heritage Square is a plain finish arch, a nod to a long race ending on that square, with no word and no number on it. The Skydome is a wooden dome with no letters.
+
+The parks keep the stored Denver keys and wear Flagstaff names, the same way Tokyo's parks do. Buffalo Park is the first quiet week. It is a mesa meadow with a loop trail. Thorpe Park is the second. Wheeler Park is the third. The trees are tall ponderosas: a reddish trunk and stacked branch layers in ponderosa green (`#1e3d28`) with a lighter needle highlight. A filled triangle was tried first. At phone size the dark green disappeared and the trunk was the whole shape, so every tree read as a brown blob. The same drawing is the yard tree and the park tree. The yard one is shorter, so a cabin still owns its lot. There is no pond, and there is no water under the city. A blue fill under the diamond is the lake coming back.
+
+The horizon is `drawHorizon`. The shared ridge is seven peaks, which is Denver's snow range. Flagstaff passes `drawHorizon`, so that ridge is skipped. The painter is `drawSkyline` in `themes/flagstaffSkyline.js`. How those peaks are drawn is the next section.
+
+The frame is `.theme-flagstaff`. Denver has no class, on purpose, so its gold frame stays the default. Austin keeps `.theme-austin`. Tokyo keeps `.theme-tokyo`. The class is `theme-` plus the name in lowercase, from `themeClass`.
+
+The face on the title and the city name, and only those, is Oswald. `next/font` loads it in `layout.js` and publishes `--font-gothic`. It is a condensed gothic, the railroad kind of letter, under the SIL Open Font License, served from this origin. `.theme-flagstaff .pixel-title` and `.theme-flagstaff .hud-name` are the only rules that use it. Buttons, cards, and notes stay on Press Start 2P. The other cities never see it, because the rules are under `.theme-flagstaff`. Tokyo's slab is the same idea, under `.theme-tokyo`, and it is a different face.
+
+Buildings mirror at 90° and 270°. Landmarks, parks, and side quests do not. The Weatherford is the capitol building, so it mirrors with the houses. The balcony runs the full front and the turret sits on a corner, so the flipped hotel still reads. The depot clock, Lowell's dome, the Monte Vista blade, the arch, and the Skydome are landmarks, so they stay unflipped. The peaks are not sprites. Turning the city does not move them.
+
+## How the Flagstaff skyline is drawn
+
+The horizon behind Flagstaff is the San Francisco Peaks, not Denver's ridge and not Tokyo's row of temples. `drawSkyline` paints them into the backdrop, in picture pixels, on the rows above `HORIZON_Y`. The ground painter then covers everything from the horizon down, and the city grid is a second picture drawn on top. The peaks sit behind every lot.
+
+It does not call `project()` or `pen.box()`. Those place a building on a lot, and a lot moves when the view turns. At 90° and 270° an ordinary building sprite is also mirrored. A peak on a lot would slide around the diamond, and a mirrored one would lean the wrong way. The backdrop is pinned. Turning the city leaves Humphreys, Agassiz, and Elden where they were, at all four quarters.
+
+Humphreys and Agassiz are one volcanic cluster. Their centers are close, and each slope widens slowly, so the saddle between them stays high. The snow is only the top of each summit, two small caps with a gap of bare rock between them. The rock is charcoal basalt, around `#3a3634`, with a purple-gray shade on the dark face. An earlier pass used the town's sandstone red, and the peaks read as terracotta. They are not the blue-gray of the Rockies, and the caps do not run the width of the picture the way Denver's snow does. Mount Elden is off to the side, shorter, and covered in ponderosa green, with a tiny fire lookout on the summit. The lookout is a cabin on posts. It is darker than the snow, so Elden does not grow a third white peak.
+
+The lower slopes borrow the country north of town, without copying a photograph and without a race mark. A thin dirt trail switchbacks up Elden to the lookout. Small gold patches on the flanks are aspen groves. A strip of meadow sits at the tree line, the open grass in front of the peaks. The foot of the high pair is cinder, red-black, which is not the charcoal of the summits and not the sandstone of the buildings. At night three specks on the Elden trail each carry one amber pixel. That is a headlamp. There is no bib and no banner.
+
+A band of ponderosas sits on the horizon in front of the slopes. Each one is the same layered pine as the yard tree, tall and narrow, so the row is a forest and not a hedge. The sky is dark-sky navy. A faint Milky Way and a few stars are painted into it even at noon, because this sky is dark enough to hold them. At night the navy is `#0c1422` and a row of amber dots comes on along the town. Those dots are the neon warming up. They are not windows you can tap.
+
+Nothing in the skyline file is a word, a shield, or a race mark. Denver has no `drawHorizon`, so its long range is unchanged. Austin's hills are unchanged. Tokyo's pagoda is unchanged.
 
 ## How view rotation works
 
@@ -323,9 +384,9 @@ The buttons are a row, left then right, centered in the prairie under the diamon
 
 A tap or a click on a civic landmark, or on one of the other named landmark buildings, opens a small card. The card scales out of that building in four pixel steps. It closes on a tap outside the card, the X, or Escape. The same card is used on a phone and on a desktop window.
 
-The buildings that open it are the slots in `src/lib/landmarkNames.js`: the capitol, Union Station, the courthouse, the art museum, and the cathedral, plus Austin's library, gallery, and bakery, plus Tokyo's Skytree. A rowhouse, a park, a trail, and a stadium do not. Those are ordinary buildings, parks, and side quests. Their sprites still block a tap, so a tower standing in front of Union Station does not open Union Station.
+The buildings that open it are the slots in `src/lib/landmarkNames.js`: the capitol, Union Station, the courthouse, the art museum, and the cathedral, plus Austin's library, gallery, and bakery, plus Tokyo's Skytree, plus Flagstaff's Heritage Square and Walkup Skydome. A rowhouse, a park, a trail, and a stadium do not. Those are ordinary buildings, parks, and side quests. Their sprites still block a tap, so a tower standing in front of Union Station does not open Union Station.
 
-The name on the card is not the string `simulate()` stored. The replay still writes "State Capitol", "Courthouse", "Cathedral Basilica", "Martha's Art Gallery", and "Rockman's Bakery", because those strings are in the log and in old tests. `landmarkNames.js` is the map from that slot to the real place. Denver's capitol is the Colorado State Capitol. Austin's same slot is the Texas State Capitol. Tokyo's same slot is Imperial Palace Nijubashi Bridge. The other Tokyo cards are Tokyo Station Marunouchi Building, Tokyo Tower, Meiji Jingu, Senso-ji Kaminarimon, and Tokyo Skytree. The courthouse sprite in Denver is a stone block with a pediment, so the Denver name is the Byron R. White U.S. Courthouse, not the City and County Building (that one is known for a clock tower, and the clock in this city is Union Station). Austin's cathedral is Saint Mary Cathedral, the name on the cathedral's own site. Martha's and Rockman Coffee are the names on those businesses' own sites. Edit that one file to change a name. Austin's and Tokyo's `labels` maps read their half of it, so the label and the card cannot disagree. A slot with no row for the city on screen does not open. That is why Tokyo has its own table: without it, a tap on Tokyo Tower would find the slot and then stay closed, because the Denver name is not Tokyo's.
+The name on the card is not the string `simulate()` stored. The replay still writes "State Capitol", "Courthouse", "Cathedral Basilica", "Martha's Art Gallery", and "Rockman's Bakery", because those strings are in the log and in old tests. `landmarkNames.js` is the map from that slot to the real place. Denver's capitol is the Colorado State Capitol. Austin's same slot is the Texas State Capitol. Tokyo's same slot is Imperial Palace Nijubashi Bridge. The other Tokyo cards are Tokyo Station Marunouchi Building, Tokyo Tower, Meiji Jingu, Senso-ji Kaminarimon, and Tokyo Skytree. Flagstaff's same slot is the Weatherford Hotel. The other Flagstaff cards are Historic Flagstaff Depot, Lowell Observatory, Riordan Mansion, Hotel Monte Vista, Heritage Square, and Walkup Skydome. The courthouse sprite in Denver is a stone block with a pediment, so the Denver name is the Byron R. White U.S. Courthouse, not the City and County Building (that one is known for a clock tower, and the clock in this city is Union Station). Austin's cathedral is Saint Mary Cathedral, the name on the cathedral's own site. Martha's and Rockman Coffee are the names on those businesses' own sites. Edit that one file to change a name. Austin's, Tokyo's, and Flagstaff's `labels` maps read their half of it, so the label and the card cannot disagree. A slot with no row for the city on screen does not open. That is why Tokyo and Flagstaff each have their own table: without it, a tap on Lowell Observatory would find the slot and then stay closed, because the Denver name is not Flagstaff's.
 
 The run on the card is copied when the city is replayed. `runOf` in `simulate.js` keeps the date, the miles, the moving seconds, and the Strava id of the activity that unlocked the landmark. The capitol is the exception: while it is still going up, the run is the one that crossed 250 miles. When the 13.1 miles finish, that finish replaces it, on both the building and the landmark row. The capitol is drawn as a building, so the tap reads `building.run`. Every other landmark is its own sprite, and the tap reads `landmark.run`. Pace is moving seconds divided by miles. A demo id (`demo-3`) or a typed distance (`manual-…`) has no Strava page, and the card says so. A missing run says no run is linked yet. The card does not call Strava. A phone that opened the city by code is looking at the same replay of the saved activities. It does not have the owner's token, and it does not need one.
 
@@ -386,7 +447,7 @@ To add the next city, copy `themes/tokyo.js`, keep the same slot keys, and add a
 5. Add the city's real landmark names to `src/lib/landmarkNames.js`, with `popup: true`. Spread `labelsFor` into the theme's `labels` map, then add park and side-quest names. Draw functions still switch on the slot key (`unionStation`, `"Coors Field"`, `"Cheesman Park"`). A name that is only on the theme, and not in `landmarkNames.js`, will not open the card.
 6. Add a `cities.<Name>` block only for a landmark that is not one of the shared slots. Give it `cumulativeRunMiles` if it should follow the library and the Skytree. Do not copy the gallery or the bakery unless that city has those rules.
 
-Run `npm test`. The Denver capitol test still expects a gold dome. The Austin capitol test expects pink granite and almost no gold. The Tokyo capitol test expects red posts and almost no gold. The backdrop test expects the faded skyline and a plain red disc, and Denver's snow range still spans the picture. Then `npm run lint` and `npm run build`.
+Run `npm test`. The Denver capitol test still expects a gold dome. The Austin capitol test expects pink granite and almost no gold. The Tokyo capitol test expects red posts and almost no gold. The Flagstaff capitol test expects sandstone and almost no gold. The backdrop test expects the faded skyline and a plain red disc, Denver's snow range still spans the picture, and Flagstaff's snowcaps stay a tight cluster. Then `npm run lint` and `npm run build`.
 
 `?flyover=1` on the city page, or the F key, plays the 8-second plane and quote banner without logging a run. `?time=22:00` (or any `HH:MM`) previews that hour's sky instead of the device clock. Neither one writes a run.
 
