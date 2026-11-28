@@ -153,23 +153,28 @@ describe("occlusion", () => {
 });
 
 describe("theme seam", () => {
-  it("paints Denver, Austin, and Tokyo, and falls back for a city that is not open", () => {
-    expect(themeNames()).toEqual(["Denver", "Austin", "Tokyo"]);
+  it("paints Denver, Austin, Tokyo, and Flagstaff, and falls back for a city that is not open", () => {
+    expect(themeNames()).toEqual(["Denver", "Austin", "Tokyo", "Flagstaff"]);
     expect(themeFor("Denver").id).toBe("Denver");
     expect(themeFor("Austin").id).toBe("Austin");
     expect(themeFor("Tokyo").id).toBe("Tokyo");
+    expect(themeFor("Flagstaff").id).toBe("Flagstaff");
     expect(themeFor("Austin")).not.toBe(themeFor("Denver"));
     expect(themeFor("Tokyo")).not.toBe(themeFor("Denver"));
+    expect(themeFor("Flagstaff")).not.toBe(themeFor("Denver"));
     expect(themeFor("Boulder")).toBe(themeFor("Denver"));
-    expect(themeFor("Flagstaff")).toBe(themeFor("Denver"));
+    expect(themeFor("New York")).toBe(themeFor("Denver"));
     expect(themeFor("")).toBe(themeFor("Denver"));
     expect(typeof themeFor("Austin").drawBuilding).toBe("function");
     expect(typeof themeFor("Tokyo").drawBuilding).toBe("function");
     expect(typeof themeFor("Tokyo").drawHorizon).toBe("function");
+    expect(typeof themeFor("Flagstaff").drawBuilding).toBe("function");
+    expect(typeof themeFor("Flagstaff").drawHorizon).toBe("function");
     expect(themeFor("Denver").drawHorizon).toBeUndefined();
     expect(themeFor("Denver").sidewalk.day).not.toBe(themeFor("Denver").road.day);
     expect(themeFor("Austin").sidewalk.day).not.toBe(themeFor("Denver").sidewalk.day);
     expect(themeFor("Tokyo").sidewalk.day).not.toBe(themeFor("Denver").sidewalk.day);
+    expect(themeFor("Flagstaff").sidewalk.day).not.toBe(themeFor("Denver").sidewalk.day);
     expect(themeFor("Austin").labels.unionStation).toBe("Congress Avenue Bridge");
     expect(themeFor("Austin").labels.courthouse).toBe("UT Tower");
     expect(themeFor("Austin").labels.cathedral).toBe("Saint Mary Cathedral");
@@ -197,8 +202,32 @@ describe("theme seam", () => {
     expect(themeFor("Tokyo").labels["Confluence Park bridge"]).toBe("Takeshita Street");
     expect(themeFor("Tokyo").labels["16th Street Mall"]).toBe("Ginza");
     expect(themeFor("Tokyo").labels["Red Rocks Amphitheatre"]).toBe("Ameyoko");
+    expect(themeFor("Flagstaff").labels.unionStation).toBe("Historic Flagstaff Depot");
+    expect(themeFor("Flagstaff").labels.courthouse).toBe("Lowell Observatory");
+    expect(themeFor("Flagstaff").labels.artMuseum).toBe("Riordan Mansion");
+    expect(themeFor("Flagstaff").labels.capitol).toBe("Weatherford Hotel");
+    expect(themeFor("Flagstaff").labels.cathedral).toBe("Hotel Monte Vista");
+    expect(themeFor("Flagstaff").labels.heritageSquare).toBe("Heritage Square");
+    expect(themeFor("Flagstaff").labels.walkupSkydome).toBe("Walkup Skydome");
+    expect(themeFor("Flagstaff").labels["Cherry Creek Trail"]).toBe("Arizona Trail");
+    expect(themeFor("Flagstaff").labels["Denver Zoo"]).toBe("Museum of Northern Arizona");
+    expect(themeFor("Flagstaff").labels["Denver Botanic Gardens"]).toBe("The Arboretum at Flagstaff");
+    expect(themeFor("Flagstaff").labels["Big Blue Bear"]).toBe("Babbitt Brothers Building");
+    expect(themeFor("Flagstaff").labels["Denver Athletic Club"]).toBe("Orpheum Theater");
+    expect(themeFor("Flagstaff").labels["Cheesman Park"]).toBe("Buffalo Park");
+    expect(themeFor("Flagstaff").labels["Washington Park"]).toBe("Thorpe Park");
+    expect(themeFor("Flagstaff").labels["City Park"]).toBe("Wheeler Park");
+    expect(themeFor("Flagstaff").labels["Coors Field"]).toBe("Fort Tuthill");
+    expect(themeFor("Flagstaff").labels["Ball Arena"]).toBe("Schultz Pass");
+    expect(themeFor("Flagstaff").labels["Empower Field at Mile High"]).toBe("Elden Lookout Trail");
+    expect(themeFor("Flagstaff").labels["Confluence Park bridge"]).toBe("Aspen Avenue");
+    expect(themeFor("Flagstaff").labels["16th Street Mall"]).toBe("South Beaver Street");
+    expect(themeFor("Flagstaff").labels["Red Rocks Amphitheatre"]).toBe("Walnut Canyon");
     const denverWords = ["Union Station", "Cherry Creek Trail", "Cheesman Park", "Coors Field", "Big Blue Bear"];
     for (const value of Object.values(themeFor("Tokyo").labels)) {
+      expect(denverWords).not.toContain(value);
+    }
+    for (const value of Object.values(themeFor("Flagstaff").labels)) {
       expect(denverWords).not.toContain(value);
     }
   });
@@ -208,14 +237,15 @@ describe("theme seam", () => {
     expect(resolveTheme("")).toBe("Denver");
     expect(resolveTheme("austin")).toBe("Austin");
     expect(resolveTheme("tokyo")).toBe("Tokyo");
+    expect(resolveTheme("flagstaff")).toBe("Flagstaff");
     expect(resolveTheme("Denver")).toBe("Denver");
     expect(resolveTheme("Boulder")).toBeNull();
-    expect(resolveTheme("Flagstaff")).toBeNull();
     expect(resolveTheme("New York")).toBeNull();
     expect(themeClass("Denver")).toBe("");
     expect(themeClass(undefined)).toBe("");
     expect(themeClass("Austin")).toBe("theme-austin");
     expect(themeClass("Tokyo")).toBe("theme-tokyo");
+    expect(themeClass("Flagstaff")).toBe("theme-flagstaff");
     expect(PICKER_CITIES).toEqual(["AUSTIN", "DENVER", "FLAGSTAFF", "NEW YORK", "TOKYO"]);
     expect(PICKER_CITIES).not.toContain("BOULDER");
   });
@@ -535,6 +565,119 @@ describe("Tokyo landmarks", () => {
   });
 });
 
+describe("Flagstaff landmarks", () => {
+  const light = lightingAtMinutes(12 * 60 + 30);
+
+  function count(data, pred) {
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      if (pred(data[i], data[i + 1], data[i + 2])) n += 1;
+    }
+    return n;
+  }
+
+  const gold = (r, g, b) => r > 180 && g > 120 && b < 90;
+  const brick = (r, g, b) => r > 110 && r > g + 25 && r > b + 25;
+  const white = (r, g, b) => r > 220 && g > 220 && b > 200;
+  const amber = (r, g, b) => r > 220 && g > 130 && g < 210 && b < 90;
+  const wood = (r, g, b) => r > 120 && g > 70 && b < 130 && r > b + 15 && g < 190;
+  const green = (r, g, b) => g > r + 8 && g > b && g > 50;
+  const glass = (r, g, b) => b > r + 10 && b > 70;
+
+  function shape(kind, name, stories) {
+    const city = { buildings: [], landmarks: [], parks: [], sideQuests: [] };
+    if (kind === "landmark") city.landmarks.push({ key: name, x: 8, y: 8 });
+    if (kind === "park") city.parks.push({ name, x: 8, y: 8 });
+    if (kind === "building") {
+      city.buildings.push({
+        id: 1,
+        type: name,
+        x: 4,
+        y: 4,
+        status: "complete",
+        targetStories: stories,
+        storiesBuilt: stories,
+        variant: 1,
+      });
+    }
+    return listProps(city)[0];
+  }
+
+  it("draws the Weatherford in sandstone, not Denver gold", () => {
+    const hotel = paintPropPixels(shape("building", "capitol", 13), light, "Flagstaff");
+    const denver = paintPropPixels(shape("building", "capitol", 13), light, "Denver");
+    expect(count(denver.data, gold)).toBeGreaterThan(30);
+    expect(count(hotel.data, gold)).toBeLessThan(10);
+    expect(count(hotel.data, brick)).toBeGreaterThan(40);
+  });
+
+  it("draws Lowell's white dome, and the wooden Skydome Denver does not have", () => {
+    const lowell = paintPropPixels(shape("landmark", "courthouse"), light, "Flagstaff");
+    const dome = paintPropPixels(shape("landmark", "walkupSkydome"), light, "Flagstaff");
+    expect(paintPropPixels(shape("landmark", "walkupSkydome"), light, "Denver")).toBeNull();
+    expect(paintPropPixels(shape("landmark", "heritageSquare"), light, "Denver")).toBeNull();
+    expect(count(lowell.data, white)).toBeGreaterThan(30);
+    expect(count(dome.data, white)).toBeLessThan(10);
+    expect(count(dome.data, wood)).toBeGreaterThan(30);
+  });
+
+  it("draws the depot, the mansion, the blade, and a plain finish arch", () => {
+    const depot = paintPropPixels(shape("landmark", "unionStation"), light, "Flagstaff");
+    const mansion = paintPropPixels(shape("landmark", "artMuseum"), light, "Flagstaff");
+    const blade = paintPropPixels(shape("landmark", "cathedral"), light, "Flagstaff");
+    const arch = paintPropPixels(shape("landmark", "heritageSquare"), light, "Flagstaff");
+    expect(count(depot.data, brick)).toBeGreaterThan(20);
+    expect(count(mansion.data, wood)).toBeGreaterThan(20);
+    expect(count(blade.data, amber)).toBeGreaterThan(20);
+    expect(count(arch.data, brick)).toBeGreaterThan(15);
+    expect(count(depot.data, gold)).toBeLessThan(10);
+  });
+
+  it("draws cabins, motels, sandstone blocks, and timber lodges", () => {
+    const cabin = paintPropPixels(shape("building", "rowhouse", 3), light, "Flagstaff");
+    const motel = paintPropPixels(shape("building", "mixeduse", 5), light, "Flagstaff");
+    const block = paintPropPixels(shape("building", "office", 10), light, "Flagstaff");
+    const lodge = paintPropPixels(shape("building", "skyscraper", 24), light, "Flagstaff");
+    expect(count(cabin.data, green)).toBeGreaterThan(8);
+    expect(count(cabin.data, wood)).toBeGreaterThan(15);
+    expect(count(motel.data, amber)).toBeGreaterThan(12);
+    expect(count(block.data, brick)).toBeGreaterThan(40);
+    expect(count(block.data, glass)).toBeLessThan(8);
+    expect(count(lodge.data, glass)).toBeLessThan(12);
+    expect(count(lodge.data, wood) + count(lodge.data, brick)).toBeGreaterThan(30);
+  });
+
+  it("keeps Buffalo Park, Thorpe Park, and Wheeler Park on dry ground", () => {
+    const teal = (r, g, b) => b > r + 15 && g > 80 && b > 80 && Math.abs(g - b) < 40;
+    const names = ["Cheesman Park", "Washington Park", "City Park"];
+    for (const name of names) {
+      const picture = paintPropPixels(shape("park", name), light, "Flagstaff");
+      expect(picture).toBeTruthy();
+      expect(count(picture.data, teal)).toBe(0);
+      expect(count(picture.data, green)).toBeGreaterThan(12);
+    }
+  });
+
+  it("mirrors ordinary buildings on a quarter turn and leaves landmarks upright", () => {
+    const city = {
+      viewQuarter: 1,
+      buildings: [{ id: 1, type: "rowhouse", x: 4, y: 4, status: "complete", targetStories: 3, storiesBuilt: 3, variant: 0 }],
+      landmarks: [
+        { key: "walkupSkydome", x: 5, y: 5 },
+        { key: "courthouse", x: 6, y: 6 },
+      ],
+      parks: [{ name: "Cheesman Park", x: 7, y: 7 }],
+      sideQuests: [{ name: "Coors Field", x: 8, y: 8 }],
+    };
+    const turned = listProps(city);
+    expect(turned.find((prop) => prop.id.startsWith("b:")).mirror).toBe(true);
+    expect(turned.filter((prop) => !prop.id.startsWith("b:")).every((prop) => prop.mirror === false)).toBe(true);
+    const straight = listProps({ ...city, viewQuarter: 0 });
+    expect(straight.find((prop) => prop.id.startsWith("b:")).mirror).toBe(false);
+  });
+});
+
 describe("mover occlusion", () => {
   const light = lightingAtMinutes(12 * 60 + 30);
 
@@ -605,6 +748,14 @@ describe("mover occlusion", () => {
     ["Tokyo", landmark("tokyoSkytree", 16, 11)],
     ["Tokyo", capitol],
     ["Tokyo", tower],
+    ["Flagstaff", landmark("courthouse", 13, 14)],
+    ["Flagstaff", landmark("unionStation", 14, 14)],
+    ["Flagstaff", landmark("artMuseum", 14, 13)],
+    ["Flagstaff", landmark("cathedral", 14, 8)],
+    ["Flagstaff", landmark("heritageSquare", 16, 11)],
+    ["Flagstaff", landmark("walkupSkydome", 17, 12)],
+    ["Flagstaff", capitol],
+    ["Flagstaff", tower],
   ];
 
   it.each(cases)("hides a walker behind the %s sprite and keeps one in front", (theme, prop) => {

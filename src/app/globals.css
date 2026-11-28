@@ -7,9 +7,11 @@
 /* Denver's Nuggets colors are the defaults. .theme-austin overrides them
    for an Austin city only: burnt orange frame, cream type, cedar ground.
    .theme-tokyo is navy, white pinstripes, one red disc, and gold trim.
+   .theme-flagstaff is dark-sky navy, sandstone, and neon amber.
    A screen with no theme class still looks exactly like Denver.
    The slab face is only the Tokyo title and the Tokyo city name.
-   Buttons stay on the pixel face. See layout.js for why the font is loaded. */
+   The condensed gothic is only the Flagstaff title and the Flagstaff
+   city name. Buttons stay on the pixel face. See layout.js. */
 :root {
   --mc-page: #05143a;
   --mc-stage: #0d2a6b;
@@ -131,6 +133,71 @@
 
 .theme-tokyo .city-screen {
   box-shadow: inset 0 0 0 3px #c9b062, inset 0 0 0 5px #f7f4ee;
+}
+
+/* Flagstaff. Dark-sky navy field, sandstone frame, one amber star in the
+   top stripe. The star is a dot, not a shield and not a seal. The gothic
+   face is the title and the city name only. Buttons keep the pixel face. */
+.theme-flagstaff {
+  --mc-page: #0c1422;
+  --mc-stage: #0c1422;
+  --mc-border: #c45c3a;
+  --mc-accent: #f4a030;
+  --mc-ink: #0c1422;
+  --mc-btn: #c45c3a;
+  --mc-muted: #e7d7c4;
+  --mc-card: #1e3d28;
+  --mc-card-text: #e7d7c4;
+  --mc-stripe: linear-gradient(#1e3d28, #3a3634, #c45c3a, #f4a030);
+  --mc-hud: #0c1422;
+  --mc-hud-text: #f4a030;
+  --mc-title: #f4a030;
+  --mc-name: #f4e6d0;
+  --mc-ready: #f4a030;
+  --mc-warn: #c45c3a;
+  --mc-pop: #c45c3a;
+  --mc-pop-ink: #f4e6d0;
+  --mc-banner: #f4e6d0;
+  --mc-banner-ink: #0c1422;
+  --mc-banner-border: #f4a030;
+  --mc-note: #c45c3a;
+  --mc-skyfill: #1a2c4a;
+}
+
+.theme-flagstaff .sky-stripes {
+  background-color: #0c1422;
+  background-image: var(--mc-stripe);
+}
+
+.theme-flagstaff .sky-stripes:not(.bottom) {
+  background-image:
+    radial-gradient(circle at 50% 50%, #f4a030 0 1.5px, transparent 2px),
+    var(--mc-stripe);
+}
+
+.theme-flagstaff .pixel-title,
+.theme-flagstaff .hud-name {
+  font-family: var(--font-gothic), Oswald, "Arial Narrow", sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.theme-flagstaff .pixel-title {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.theme-flagstaff .hud-name {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.theme-flagstaff .hud {
+  box-shadow: inset 0 2px 0 #c45c3a;
+}
+
+.theme-flagstaff .city-screen {
+  box-shadow: inset 0 0 0 3px #c45c3a, inset 0 0 0 5px #f4a030;
 }
 
 html,

@@ -34,6 +34,7 @@ describe("shareCaption", () => {
   it("uses the theme when the save has no name", () => {
     expect(shareCaption({ name: "   ", theme: "Austin", miles: 0 })).toMatch(/^Austin: 0 miles/);
     expect(shareCaption({ name: "   ", theme: "Tokyo", miles: 0 })).toMatch(/^Tokyo: 0 miles/);
+    expect(shareCaption({ name: "   ", theme: "Flagstaff", miles: 0 })).toMatch(/^Flagstaff: 0 miles/);
     expect(shareCaption({ name: "", theme: "Denver", miles: Number.NaN })).toMatch(/^Denver: 0 miles/);
     expect(shareCaption({ miles: -4 })).toMatch(/^Denver: 0 miles/);
   });
@@ -106,8 +107,14 @@ describe("shareBandPalette", () => {
     });
     expect(shareBandPalette("tokyo").background).toBe("#1c2430");
     expect(shareBandPalette("austin").background).toBe("#2c1810");
+    expect(shareBandPalette("Flagstaff")).toMatchObject({
+      background: "#0c1422",
+      name: "#f4e6d0",
+      stats: "#f4a030",
+      rule: "#c45c3a",
+    });
+    expect(shareBandPalette("flagstaff").background).toBe("#0c1422");
     expect(shareBandPalette("Boulder").background).toBe("#05143a");
-    expect(shareBandPalette("Flagstaff").background).toBe("#05143a");
     expect(shareBandPalette().rule).toBe("#fdd835");
   });
 });

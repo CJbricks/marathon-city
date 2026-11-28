@@ -7,7 +7,7 @@
 // right place to load a font and set the document title and the share-card
 // tags. The Chakra wrapper it renders is a Client Component; see providers.js.
 
-import { Press_Start_2P, Zilla_Slab } from "next/font/google";
+import { Oswald, Press_Start_2P, Zilla_Slab } from "next/font/google";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -33,6 +33,20 @@ const slab = Zilla_Slab({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-slab",
+});
+
+// Oswald is a condensed gothic, the closest Latin face on Google Fonts to
+// the railroad lettering on a depot. next/font downloads it at build time
+// and serves it from this origin, the same way the slab is served. The
+// variable is on the document so CSS can name it. The face is applied only
+// by .theme-flagstaff, and only on the title and the city name. Buttons,
+// notes, and the other cities stay on the pixel face. It is not a Route 66
+// wordmark and not a school mark.
+const gothic = Oswald({
+  weight: "600",
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-gothic",
 });
 
 // These exports become tags in <head>. Next writes them; we do not add a
@@ -85,7 +99,7 @@ export default function RootLayout({ children }) {
     // className sets the pixel font on the document. The variable class
     // defines --font-pixel, which page.js points at. Both are needed:
     // the class applies the face, the variable lets other CSS name it.
-    <html lang="en" className={`${pixel.className} ${pixel.variable} ${slab.variable}`}>
+    <html lang="en" className={`${pixel.className} ${pixel.variable} ${slab.variable} ${gothic.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

@@ -135,18 +135,63 @@ const TOKYO = {
   },
 };
 
+// Flagstaff reuses the same slot keys. The stored string is still Denver's,
+// except Heritage Square and the Walkup Skydome, which are Flagstaff's own
+// landmarks and store their own names. The card names are the places. A
+// missing row would leave the tap closed, because CityView only opens a
+// card when this theme has a name.
+const FLAGSTAFF = {
+  capitol: {
+    stored: "State Capitol",
+    name: "Weatherford Hotel",
+    popup: true,
+  },
+  unionStation: {
+    stored: "Union Station",
+    name: "Historic Flagstaff Depot",
+    popup: true,
+  },
+  courthouse: {
+    stored: "Courthouse",
+    name: "Lowell Observatory",
+    popup: true,
+  },
+  artMuseum: {
+    stored: "Denver Art Museum",
+    name: "Riordan Mansion",
+    popup: true,
+  },
+  cathedral: {
+    stored: "Cathedral Basilica",
+    name: "Hotel Monte Vista",
+    popup: true,
+  },
+  heritageSquare: {
+    stored: "Heritage Square",
+    name: "Heritage Square",
+    popup: true,
+  },
+  walkupSkydome: {
+    stored: "Walkup Skydome",
+    name: "Walkup Skydome",
+    popup: true,
+  },
+};
+
 const BY_THEME = {
   Denver: DENVER,
   Austin: AUSTIN,
   Tokyo: TOKYO,
+  Flagstaff: FLAGSTAFF,
 };
 
 function tableFor(theme) {
   if (theme && BY_THEME[theme]) return BY_THEME[theme];
   // An unknown theme paints Denver. The popup follows that, so a typo
   // does not show a blank card or a Tokyo name on a Denver skyline.
-  // Tokyo is in the table on purpose. Falling through to Denver would
-  // title Tokyo Tower as the Denver courthouse and then still open it.
+  // Tokyo and Flagstaff are in the table on purpose. Falling through to
+  // Denver would title Lowell Observatory as the Denver courthouse and
+  // then still open it.
   return DENVER;
 }
 

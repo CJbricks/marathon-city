@@ -9,9 +9,10 @@
 // Node APIs (no fs, no database) so a Log run animation can replay on the
 // phone without asking the server for every frame.
 //
-// Denver, Austin, and Tokyo share this replay. The extra landmarks are
-// rules.cities[city]: Austin's library, gallery, and bakery, and Tokyo's
-// Skytree. A Denver save, and a save with no city, never receives them.
+// Denver, Austin, Tokyo, and Flagstaff share this replay. The extra
+// landmarks are rules.cities[city]: Austin's library, gallery, and bakery,
+// Tokyo's Skytree, and Flagstaff's Heritage Square and Walkup Skydome.
+// A Denver save, and a save with no city, never receives them.
 // replay() passes the save's city in as rules.city.
 //
 // Each landmark keeps a small copy of the activity that unlocked it, or
@@ -222,9 +223,9 @@ export function simulate(input, rules = rulesDefault) {
   let earlyRuns = 0;
   const L = R.landmarks;
   const earned = new Set();
-  // The save's city picks the extra landmarks. Austin and Tokyo each have
-  // a block. Denver has none, and an old save with no city is Denver, so
-  // this stays null and the lot picker does not hold a tile aside.
+  // The save's city picks the extra landmarks. Austin, Tokyo, and Flagstaff
+  // each have a block. Denver has none, and an old save with no city is
+  // Denver, so this stays null and the lot picker does not hold a tile aside.
   const cityLandmarks = R.cities?.[R.city]?.landmarks || null;
 
   function civicLot(key) {
@@ -593,10 +594,12 @@ export function simulate(input, rules = rulesDefault) {
       bestPace = Math.min(bestPace, pace);
     }
     // Lifetime-mile landmarks that are not the shared slots. Austin's
-    // library and Tokyo's Skytree both carry cumulativeRunMiles. The
-    // gallery and the bakery do not, so this loop leaves them for the
-    // checks below. The Capitol at 250 is still the shared slot above.
-    // `act` is copied onto the landmark so the tap card can name the run.
+    // library, Tokyo's Skytree, and Flagstaff's square and dome all carry
+    // cumulativeRunMiles. The gallery and the bakery do not, so this loop
+    // leaves them for the checks below. The Capitol at 250 is still the
+    // shared slot above. Flagstaff's square uses the same number and is
+    // still this loop, not a second capitol. `act` is copied onto the
+    // landmark so the tap card can name the run.
     if (cityLandmarks) {
       for (const [key, spec] of Object.entries(cityLandmarks)) {
         if (spec?.cumulativeRunMiles == null) continue;

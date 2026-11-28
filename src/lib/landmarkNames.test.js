@@ -92,6 +92,43 @@ describe("landmark names", () => {
         popup: true,
       },
       { theme: "Tokyo", key: "tokyoSkytree", stored: "Tokyo Skytree", name: "Tokyo Skytree", popup: true },
+      { theme: "Flagstaff", key: "capitol", stored: "State Capitol", name: "Weatherford Hotel", popup: true },
+      {
+        theme: "Flagstaff",
+        key: "unionStation",
+        stored: "Union Station",
+        name: "Historic Flagstaff Depot",
+        popup: true,
+      },
+      { theme: "Flagstaff", key: "courthouse", stored: "Courthouse", name: "Lowell Observatory", popup: true },
+      {
+        theme: "Flagstaff",
+        key: "artMuseum",
+        stored: "Denver Art Museum",
+        name: "Riordan Mansion",
+        popup: true,
+      },
+      {
+        theme: "Flagstaff",
+        key: "cathedral",
+        stored: "Cathedral Basilica",
+        name: "Hotel Monte Vista",
+        popup: true,
+      },
+      {
+        theme: "Flagstaff",
+        key: "heritageSquare",
+        stored: "Heritage Square",
+        name: "Heritage Square",
+        popup: true,
+      },
+      {
+        theme: "Flagstaff",
+        key: "walkupSkydome",
+        stored: "Walkup Skydome",
+        name: "Walkup Skydome",
+        popup: true,
+      },
     ]);
   });
 
@@ -108,6 +145,18 @@ describe("landmark names", () => {
     expect(landmarkName("Tokyo", "cathedral")).toBe("Senso-ji Kaminarimon");
     expect(landmarkName("Tokyo", "tokyoSkytree")).toBe("Tokyo Skytree");
     expect(landmarkName("Tokyo", "lbjLibrary")).toBeNull();
+    expect(landmarkName("Flagstaff", "capitol")).toBe("Weatherford Hotel");
+    expect(landmarkName("Flagstaff", "unionStation")).toBe("Historic Flagstaff Depot");
+    expect(landmarkName("Flagstaff", "courthouse")).toBe("Lowell Observatory");
+    expect(landmarkName("Flagstaff", "artMuseum")).toBe("Riordan Mansion");
+    expect(landmarkName("Flagstaff", "cathedral")).toBe("Hotel Monte Vista");
+    expect(landmarkName("Flagstaff", "heritageSquare")).toBe("Heritage Square");
+    expect(landmarkName("Flagstaff", "walkupSkydome")).toBe("Walkup Skydome");
+    expect(landmarkName("Flagstaff", "tokyoSkytree")).toBeNull();
+    expect(landmarkName("Flagstaff", "lbjLibrary")).toBeNull();
+    expect(landmarkName("Denver", "heritageSquare")).toBeNull();
+    expect(landmarkName("Denver", "walkupSkydome")).toBeNull();
+    expect(landmarkName("Tokyo", "heritageSquare")).toBeNull();
     expect(landmarkName("Boulder", "capitol")).toBe("Colorado State Capitol");
   });
 
