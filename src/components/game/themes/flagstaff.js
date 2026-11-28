@@ -120,22 +120,34 @@ function builtHeight(b, minStories) {
   return Math.max(STORY * minStories, Math.round(stories * STORY));
 }
 
-// A ponderosa is a bare trunk with the green up high. The shared tree()
-// draws a bush from the ground, which is a different plant. `big` is the
-// park tree. The yard tree is the short one, so a cabin still owns the lot.
+// A ponderosa, not a round bush. The shared tree() fills a ball from the
+// ground. A first try stacked dark #1e3d28 over most of the crown, and at
+// phone size that dark green read as brown, with only a speck of highlight
+// left. The interior of each layer is a lighter needle green so the tree
+// stays green when the city is fit on a phone. The left edge is the real
+// ponderosa green, the right edge is the highlight, and each layer is
+// narrower than the one under it. The trunk is reddish brown and bare.
+// `big` is a park tree. The yard tree is narrower, so a cabin still owns
+// the lot, but it is still taller than it is wide.
 function ponderosa(pen, x, y, big) {
-  const trunkH = big ? 16 : 11;
-  const crown = big ? 12 : 8;
-  for (let i = 0; i < trunkH; i += 1) {
-    pen.put(x, y - i, hex("#5a3a22"));
-    if (big && i < 4) pen.put(x + 1, y - i, WOOD_DARK);
-  }
-  const top = y - trunkH;
-  for (let dy = 0; dy < crown; dy += 1) {
-    const w = Math.max(1, Math.round((crown - dy) * 0.42));
-    for (let dx = -w; dx <= w; dx += 1) {
-      pen.put(x + dx, top - dy, dx < 0 ? PINE_LIT : PINE);
+  const trunk = hex("#8a4528");
+  const shade = hex("#1e3d28");
+  const body = hex("#3d8f4c");
+  const lit = hex("#9ed68a");
+  const trunkH = big ? 16 : 12;
+  for (let i = 0; i < trunkH; i += 1) pen.put(x, y - i, trunk);
+  const layers = big ? [6, 5, 4, 4, 3, 2, 1] : [4, 3, 3, 2, 1];
+  let cursor = y - trunkH + 4;
+  for (const w of layers) {
+    const rows = w + 2;
+    for (let dy = 0; dy < rows; dy += 1) {
+      const span = Math.max(0, w - dy);
+      for (let dx = -span; dx <= span; dx += 1) {
+        const color = dx === -span ? shade : dx === span ? lit : body;
+        pen.put(x + dx, cursor - dy, color);
+      }
     }
+    cursor -= rows - 1;
   }
 }
 
@@ -576,8 +588,8 @@ function drawPark(pen, p) {
   }
   const spots = [
     [0.16, 0.2, true],
-    [0.82, 0.18, false],
-    [0.14, 0.8, false],
+    [0.82, 0.18, true],
+    [0.14, 0.8, true],
     [0.84, 0.82, true],
   ];
   for (const [u, v, big] of spots) {

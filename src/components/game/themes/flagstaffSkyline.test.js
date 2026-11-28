@@ -72,9 +72,14 @@ describe("Flagstaff skyline", () => {
   it("paints volcanic rock, a green shoulder, and a ponderosa band", () => {
     const base = HORIZON_Y - 1;
     const rockY = base - humphreys.height + humphreys.snow + 24;
+    // Charcoal, not the old terracotta. The channels stay close, and none
+    // of them is the bright red the sandstone buildings use.
     const [rr, rg, rb] = at(flagstaff, humphreys.x, rockY);
-    expect(rr).toBeGreaterThan(rb + 15);
-    expect(rr).toBeGreaterThan(80);
+    expect(rr).toBeLessThan(110);
+    expect(rg).toBeLessThan(110);
+    expect(rb).toBeLessThan(120);
+    expect(Math.abs(rr - rg)).toBeLessThan(30);
+    expect(rr).toBeLessThan(rb + 40);
     const forestY = base - elden.height + 16;
     const [fr, fg, fb] = at(flagstaff, elden.x, forestY);
     expect(fg).toBeGreaterThan(fr);
@@ -140,6 +145,36 @@ describe("Flagstaff skyline", () => {
     expect(amber(afterDark)).toBeGreaterThan(8);
   });
 
+  it("puts aspen on the flanks, a dirt trail on Elden, and headlamps only at night", () => {
+    const base = HORIZON_Y - 1;
+    let aspen = 0;
+    let dirt = 0;
+    for (let y = base - 70; y < base - 8; y += 1) {
+      for (let x = humphreys.x - 100; x < agassiz.x + 90; x += 1) {
+        const [r, g, b] = at(flagstaff, x, y);
+        if (r > 160 && g > 120 && g < 220 && b > 30 && b < 130 && r > b) aspen += 1;
+      }
+      for (let x = elden.x - 60; x < elden.x + 50; x += 1) {
+        const [r, g, b] = at(flagstaff, x, y);
+        if (r > 140 && g > 90 && b < 110 && r > b + 30 && g > b) dirt += 1;
+      }
+    }
+    expect(aspen).toBeGreaterThan(20);
+    expect(dirt).toBeGreaterThan(12);
+    const lamps = (data) => {
+      let n = 0;
+      for (let y = base - 55; y < base - 28; y += 1) {
+        for (let x = elden.x - 20; x < elden.x + 20; x += 1) {
+          const [r, g, b] = at(data, x, y);
+          if (r > 220 && g > 140 && g < 200 && b < 80) n += 1;
+        }
+      }
+      return n;
+    };
+    expect(lamps(flagstaff)).toBe(0);
+    expect(lamps(paintBackdropPixels(night, "Flagstaff"))).toBeGreaterThan(0);
+  });
+
   it("stays pinned, with no water under the city, and landmarks still do not flip", () => {
     const caps = snowCols(flagstaff);
     expect(Math.abs(caps[0] - humphreys.x)).toBeLessThan(80);
@@ -191,11 +226,14 @@ describe("Flagstaff cabin", () => {
     })[0];
   }
 
-  it("paints a steep shake roof and a ponderosa in the yard", () => {
+  it("paints a steep shake roof and a tall narrow ponderosa in the yard", () => {
     const picture = paintPropPixels(house(), noon, "Flagstaff");
     let roof = 0;
     let pine = 0;
-    const cut = Math.round(picture.h * 0.45);
+    let minX = picture.w;
+    let maxX = 0;
+    let minY = picture.h;
+    let maxY = 0;
     for (let y = 0; y < picture.h; y += 1) {
       for (let x = 0; x < picture.w; x += 1) {
         const i = (y * picture.w + x) * 4;
@@ -203,11 +241,19 @@ describe("Flagstaff cabin", () => {
         const r = picture.data[i];
         const g = picture.data[i + 1];
         const b = picture.data[i + 2];
-        if (y < cut && r > 70 && r < 140 && g > 40 && g < 110 && b < 80 && r > b) roof += 1;
-        if (g > r + 8 && g > b && g > 50) pine += 1;
+        if (r > 70 && r < 150 && g > 40 && g < 120 && b < 90 && r > b + 10 && r > g) roof += 1;
+        if (g > r + 8 && g > b && g > 60) {
+          pine += 1;
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
       }
     }
     expect(roof).toBeGreaterThan(20);
-    expect(pine).toBeGreaterThan(8);
+    expect(pine).toBeGreaterThan(20);
+    // Taller than it is wide. A round blob fails this.
+    expect(maxY - minY).toBeGreaterThan(maxX - minX);
   });
 });

@@ -15,22 +15,31 @@
 //
 // Nothing here is a word, a team mark, a Route 66 shield, or a race logo.
 // The lookout on Elden is a tiny cabin on posts. The lights along the base
-// are amber dots, and only after dark.
+// are amber dots, and only after dark. The dirt switchbacks, the aspen
+// patches, the meadow, and the cinder skirt are the country a long trail
+// crosses north of town: Elden's lookout path, aspen on the dry hills,
+// the open grass at Buffalo Park, and volcanic cinders at the foot of the
+// peaks. They are not a photograph, and they are not a bib or a banner.
+// A few runners show up only at night, as dark specks with a headlamp.
 
 import { mul, rng } from "../pixelPen";
 
 // Day mist is the theme's deep horizon blue. Night mist is the dark-sky
 // navy. A light mix toward that mist is the haze. Too much of it, and the
-// rust turns gray and the peaks start to look like Denver's range.
+// charcoal lifts toward blue and the peaks start to look like Denver's range.
 const MIST_DAY = [42, 58, 82];
 const MIST_NIGHT = [12, 20, 34];
 
-const VOLCANIC = [132, 64, 46];
-const VOLCANIC_LIT = [176, 92, 58];
-const BASALT = [58, 52, 48];
+// The high peaks are basalt, not the red sandstone of the town. The shade
+// leans purple-gray so a slope still has a face. Snow stays white and is
+// not run through this haze.
+const ROCK = [58, 54, 52];
+const ROCK_LIT = [84, 80, 82];
+const ROCK_SHADE = [46, 40, 58];
 const PINE = [30, 61, 40];
-const PINE_LIT = [78, 148, 86];
-const TRUNK = [90, 58, 32];
+const PINE_BODY = [47, 106, 64];
+const PINE_LIT = [110, 176, 98];
+const TRUNK = [138, 69, 40];
 const WOOD = [150, 108, 64];
 const ROOF = [92, 52, 36];
 const NEON = [244, 160, 48];
@@ -79,9 +88,9 @@ function paintPeak(pen, peak, base, light, horizonY) {
       let pigment;
       if (peak.forest) {
         const rock = (dx + y) % 6 === 0;
-        pigment = rock ? BASALT : lit ? PINE_LIT : PINE;
+        pigment = rock ? ROCK : lit ? PINE_LIT : PINE;
       } else {
-        pigment = shade ? BASALT : lit ? VOLCANIC_LIT : VOLCANIC;
+        pigment = shade ? ROCK_SHADE : lit ? ROCK_LIT : ROCK;
       }
       pen.put(peak.x + dx, y, haze(pigment, light, horizonY, y, 0.08));
     }
@@ -105,25 +114,135 @@ function paintLookout(pen, x, peakY, light, horizonY) {
   pen.put(x, peakY - 13, haze(ROOF, light, horizonY, peakY - 13, 0.04));
 }
 
-// Ponderosa pines keep their green up high and the trunk bare below. A
-// bush that starts at the ground reads as a different tree. The row is
-// dense on purpose: it is the forest at the foot of the peaks, not one
-// specimen in a yard. The yard version is on the cabin in the city.
-function paintPonderosaBand(pen, base, light, horizonY) {
-  for (let x = 16; x < 1264; x += 8) {
-    const trunkH = 7 + (x % 5);
-    const crown = 14 + ((x * 3) % 12);
-    for (let i = 0; i < trunkH; i += 1) {
-      pen.put(x, base - i, haze(TRUNK, light, horizonY, base - i, 0.05));
-    }
-    const top = base - trunkH;
-    for (let dy = 0; dy < crown; dy += 1) {
-      const w = Math.max(0, Math.round((crown - dy) * 0.38));
-      for (let dx = -w; dx <= w; dx += 1) {
-        const pigment = dx < 0 ? PINE_LIT : PINE;
-        pen.put(x + dx, top - dy, haze(pigment, light, horizonY, top - dy, 0.05));
+// One distant ponderosa. Same idea as the yard tree: a bare reddish trunk
+// and stacked branch layers, narrow enough that a row of them stays a
+// forest of pines instead of one brown hedge. The highlight is not hazed
+// as hard as the rock. Hazing the needles toward the sky washed the green
+// out, and the trunk was all that was left.
+function paintPine(pen, x, base, light, horizonY, tall) {
+  const trunkH = tall ? 12 : 8;
+  for (let i = 0; i < trunkH; i += 1) {
+    pen.put(x, base - i, haze(TRUNK, light, horizonY, base - i, 0.04));
+  }
+  const tiers = tall ? 4 : 3;
+  let top = base - trunkH + 2;
+  for (let tier = 0; tier < tiers; tier += 1) {
+    const w = Math.max(1, (tall ? 5 : 4) - tier);
+    const rows = tall ? 5 : 4;
+    for (let dy = 0; dy < rows; dy += 1) {
+      const span = Math.max(0, w - Math.floor((dy * w) / rows));
+      for (let dx = -span; dx <= span; dx += 1) {
+        const pigment = dx === span ? PINE_LIT : dx < 0 ? PINE : PINE_BODY;
+        pen.put(x + dx, top - dy, haze(pigment, light, horizonY, top - dy, 0.03));
       }
     }
+    top -= rows - 1;
+  }
+}
+
+function paintPonderosaBand(pen, base, light, horizonY) {
+  for (let x = 14; x < 1266; x += 11) {
+    paintPine(pen, x, base, light, horizonY, x % 22 < 11);
+  }
+}
+
+// Buffalo Park is an open meadow in front of the peaks, and the ground
+// under the high pair is cinder: red-black, not the sandstone of the
+// buildings and not the charcoal of the summits. Both sit in the backdrop,
+// above the horizon, so the city's own prairie is still the dust below.
+const MEADOW = [106, 148, 62];
+const MEADOW_LIT = [156, 184, 78];
+const CINDER = [92, 36, 32];
+const CINDER_DARK = [36, 24, 26];
+
+function paintFoothills(pen, base) {
+  for (let x = 12; x < 1268; x += 1) {
+    const h = 3 + (x % 4);
+    for (let i = 0; i < h; i += 1) {
+      if ((x + i * 3) % 6 === 0) continue;
+      pen.put(x, base - i, x % 5 === 0 ? MEADOW_LIT : MEADOW);
+    }
+  }
+  for (const peak of PEAK_PLAN) {
+    if (peak.forest) continue;
+    for (let dx = -36; dx <= 36; dx += 1) {
+      const y = base - 6 - (Math.abs(dx) % 4);
+      pen.put(peak.x + dx, y, Math.abs(dx) % 3 === 0 ? CINDER : CINDER_DARK);
+      pen.put(peak.x + dx, y - 1, CINDER_DARK);
+    }
+  }
+}
+
+// Small groves on the lower flanks. Gold, with holes, so a grove is not a
+// second snowcap and not a solid blob. They stay off the summits.
+const ASPEN = [
+  [212, 176, 64],
+  [232, 204, 96],
+  [168, 132, 48],
+];
+
+function paintAspen(pen, cx, cy, r) {
+  for (let dy = -r; dy <= r; dy += 1) {
+    for (let dx = -r; dx <= r; dx += 1) {
+      if (dx * dx + dy * dy > r * r) continue;
+      if ((dx + dy + r) % 3 === 0) continue;
+      pen.put(cx + dx, cy + dy, ASPEN[Math.abs(dx * 2 + dy) % ASPEN.length]);
+    }
+  }
+}
+
+function paintAspenGroves(pen, base) {
+  const humphreys = PEAK_PLAN.find((peak) => peak.id === "humphreys");
+  const agassiz = PEAK_PLAN.find((peak) => peak.id === "agassiz");
+  const elden = PEAK_PLAN.find((peak) => peak.id === "elden");
+  paintAspen(pen, humphreys.x - 78, base - 46, 8);
+  paintAspen(pen, agassiz.x + 62, base - 40, 7);
+  paintAspen(pen, elden.x - 62, base - 36, 6);
+}
+
+// Elden Lookout is a dirt path of switchbacks, not a road and not a mark.
+// Two pixels wide is as much as the shoulder can hold before the trail
+// becomes a stripe.
+const DIRT = [168, 124, 78];
+const DIRT_DARK = [112, 78, 48];
+
+function paintEldenTrail(pen, base) {
+  const elden = PEAK_PLAN.find((peak) => peak.id === "elden");
+  const peakY = base - elden.height;
+  const legs = [
+    [elden.x - 46, base - 8, elden.x + 30, base - 24],
+    [elden.x + 30, base - 24, elden.x - 22, base - 40],
+    [elden.x - 22, base - 40, elden.x + 14, base - 56],
+    [elden.x + 14, base - 56, elden.x, peakY + 4],
+  ];
+  for (const [x0, y0, x1, y1] of legs) {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= steps; i += 1) {
+      const t = i / steps;
+      const x = Math.round(x0 + (x1 - x0) * t);
+      const y = Math.round(y0 + (y1 - y0) * t);
+      pen.put(x, y, DIRT);
+      pen.put(x, y + 1, DIRT_DARK);
+    }
+  }
+}
+
+// Three specks on that path after dark. A body is two dark pixels. The
+// lamp is one amber pixel above them. No number, no vest, no word.
+function paintRunners(pen, base, light) {
+  const night = Math.min(1, Math.max(light.stars || 0, light.windowLight || 0));
+  if (night < 0.45) return;
+  const elden = PEAK_PLAN.find((peak) => peak.id === "elden");
+  const spots = [
+    [elden.x - 8, base - 18],
+    [elden.x + 6, base - 34],
+    [elden.x - 2, base - 50],
+  ];
+  const body = [22, 16, 18];
+  for (const [x, y] of spots) {
+    pen.put(x, y, body);
+    pen.put(x, y - 1, body);
+    pen.put(x, y - 3, NEON);
   }
 }
 
@@ -177,7 +296,11 @@ export function drawSkyline(pen, horizonY, light) {
   const highs = PEAK_PLAN.filter((peak) => peak.id !== "elden");
   paintPeak(pen, elden, base, light, horizonY);
   for (const peak of highs) paintPeak(pen, peak, base, light, horizonY);
+  paintAspenGroves(pen, base);
+  paintFoothills(pen, base);
   paintPonderosaBand(pen, base, light, horizonY);
+  paintEldenTrail(pen, base);
   if (elden.lookout) paintLookout(pen, elden.x, base - elden.height, light, horizonY);
+  paintRunners(pen, base, light);
   paintTownLights(pen, base, light);
 }
