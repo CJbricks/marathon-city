@@ -69,7 +69,8 @@ import {
 import { MAP_TILES } from "./sceneLayout";
 import { themeFor } from "./themes";
 import { CITY_BOUNDS, clampCityPan, gridPlacement, placeZoom, stepZoom } from "./gridFit";
-import { CONFETTI, drawCrane, drawParade, drawPlane, drawPopulation, drawTransitMarks, drawTransitMovers } from "./overlaySprites";
+import { drawFlyover } from "./planeBanner";
+import { CONFETTI, drawCrane, drawParade, drawPopulation, drawTransitMarks, drawTransitMovers } from "./overlaySprites";
 import {
   DEPTH_BUCKETS,
   HORIZON_Y,
@@ -643,11 +644,20 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         }
         screenFx.clear();
         if (liveFx?.plane) {
-          const w = application.screen.width;
-          // Sit just to the right of the quote banner, which uses the same progress.
-          const x = w * (0.06 + liveFx.plane.progress * 0.5) + 160;
-          const y = application.screen.height * 0.12 + Math.round(Math.sin(liveFx.plane.progress * 10) * 4);
-          drawPlane(screenFx, x, y);
+          // Screen pixels, not city pixels. The cloth is towed from the
+          // tail in this same pass, so the quote cannot sit under the
+          // plane as a separate page element. `now` is the ticker clock:
+          // the propeller and the ripple keep moving even when progress
+          // is held still for a screenshot.
+          drawFlyover(screenFx, {
+            width: application.screen.width,
+            height: application.screen.height,
+            progress: liveFx.plane.progress,
+            direction: liveFx.plane.direction,
+            quote: liveFx.plane.quote,
+            now: frameNow,
+            theme: themeName,
+          });
         }
         if (celebrating) {
           const w = application.screen.width;
