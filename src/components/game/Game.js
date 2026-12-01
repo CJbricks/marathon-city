@@ -102,7 +102,6 @@ export default function Game() {
   const [replaceTarget, setReplaceTarget] = useState(null);
   const [forceRace, setForceRace] = useState(false);
   const [banner, setBanner] = useState("");
-  const [bannerLeft, setBannerLeft] = useState("18%");
   const [forceReconnect, setForceReconnect] = useState(false);
   const [noticeOk, setNoticeOk] = useState(false);
   const [sharing, setSharing] = useState(false);
@@ -122,18 +121,34 @@ export default function Game() {
 
   function startFlyover() {
     if (playingRef.current) return;
-    const line = randomQuote();
+    const params = new URLSearchParams(window.location.search);
+    // flyquote keeps a screenshot on one line. A missing value still
+    // picks from the shared list, same as a real flyover.
+    const requested = params.get("flyquote");
+    const line = requested ? requested : randomQuote();
+    // Logged runs always fly to the right. flydir only previews the
+    // other way, so a check can see the banner follow the tail.
+    const direction = params.get("flydir") === "left" ? -1 : 1;
+    const heldRaw = Number(params.get("flyat"));
+    const held = Number.isFinite(heldRaw) ? Math.min(0.98, Math.max(0, heldRaw)) : null;
     const started = performance.now();
+    // The state update is inside the frame callback. The preview effect
+    // calls this function, and a setState in the effect body itself is
+    // the cascading render the lint rule rejects. The quote is painted
+    // on the cloth, so this also clears the run-count label. Leaving
+    // that label up would hang a second copy under the plane.
     const tick = () => {
+      setBanner("");
+      if (held != null) {
+        setFx((current) => ({ ...(current || {}), plane: { progress: held, quote: line, direction } }));
+        return;
+      }
       const progress = (performance.now() - started) / 8000;
       if (progress >= 1) {
         setFx((current) => (current?.plane ? { ...current, plane: null } : current));
-        setBanner("");
         return;
       }
-      setFx((current) => ({ ...(current || {}), plane: { progress, quote: line } }));
-      setBanner(line);
-      setBannerLeft(`${6 + progress * 50}%`);
+      setFx((current) => ({ ...(current || {}), plane: { progress, quote: line, direction } }));
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -400,11 +415,12 @@ export default function Game() {
       if (shouldFlyPlane([...base], run)) {
         const line = randomQuote();
         const started = performance.now();
+        // The run count was using this label. Clear it so it does not
+        // sit under the cloth that now carries the quote.
+        setBanner("");
         while (performance.now() - started < 8000) {
           const progress = (performance.now() - started) / 8000;
-          setFx((current) => ({ ...(current || {}), plane: { progress, quote: line } }));
-          setBanner(line);
-          setBannerLeft(`${6 + progress * 50}%`);
+          setFx((current) => ({ ...(current || {}), plane: { progress, quote: line, direction: 1 } }));
           await sleep(50);
         }
       }
@@ -794,8 +810,10 @@ export default function Game() {
       {fx?.label ? <p className="story-pop">{fx.label}</p> : null}
       {fx?.milesShown != null ? <p className="mile-pop">{fx.milesShown.toFixed(2)} MI</p> : null}
       {celebrate && payload.save?.raceName ? <p className="race-name">{payload.save.raceName}</p> : null}
+      {/* Run count during a build ("RUN 2 OF 4"). The quote flies on the
+          towed cloth in the canvas, not in this label. */}
       {banner ? (
-        <p className="plane-banner" style={{ left: bannerLeft }}>
+        <p className="plane-banner" style={{ left: "18%" }}>
           {banner}
         </p>
       ) : null}

@@ -13,8 +13,9 @@
 // yellow ultra bus and the light rail ignore the vehicle multiplier
 // and keep their own lap times.
 //
-// The airplane is the exception. It flies in screen pixels, next to the
-// quote banner, so it is not doubled with the city.
+// The airplane is not in this file. It flies in screen pixels with the
+// quote banner it tows, in planeBanner.js, so doubling it with the city
+// would make the plane the width of the phone.
 
 import rules from "@/lib/rules";
 import { moverHidden } from "./moverOcclusion";
@@ -277,20 +278,6 @@ export function drawParade(layerFor, city, now, occluders) {
     g.rect(px, py - 14, 6, 8).fill({ color });
     g.rect(px + 1, py - 18, 4, 4).fill({ color: 0xfdd835 });
   }
-}
-
-// Screen pixels, not city pixels. The banner it flies beside is also
-// laid out in the page, so doubling this with the scene would make the
-// plane the width of the phone.
-export function drawPlane(g, x, y) {
-  g.clear();
-  const s = 3;
-  const px = (dx, dy, w, h, color) => g.rect(x + dx * s, y + dy * s, w * s, h * s).fill({ color });
-  px(0, 0, 22, 4, 0xffffff);
-  px(4, 3, 12, 2, 0xd62828);
-  px(6, -3, 8, 3, 0xfdd835);
-  px(18, 0, 4, 3, 0x0d2a6b);
-  px(22, 1, 3, 2, 0xf0c020);
 }
 
 export { CONFETTI };

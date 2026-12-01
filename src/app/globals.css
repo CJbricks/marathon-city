@@ -547,8 +547,8 @@ button.city-card:disabled {
 }
 /* The medal shares MENU's top edge so the two sit on one line. It is on
    the right, where the extended sky is on a tall phone, clear of the
-   rotate pair in the grass and of the plane banner (that banner stays
-   on the left half). 36px is a thumb target without covering the corner
+   rotate pair in the grass. The quote banner is drawn with the plane,
+   not in this corner. 36px is a thumb target without covering the corner
    of the skyline. z-index sits above the scrim so a second tap closes. */
 .medal-btn {
   position: absolute;
