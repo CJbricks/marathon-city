@@ -9,7 +9,7 @@ import {
   drawFlyover,
   flightDirection,
   flyoverFrame,
-  wrapBannerLines,
+  bannerLine,
 } from "./planeBanner.js";
 
 const LONGEST = "Checking Max Joliffe Unsolicited Memes";
@@ -60,13 +60,16 @@ describe("flyoverLayout", () => {
     }
   });
 
-  it("keeps the whole rig on a 390px screen at mid-flight, even for the longest quote", () => {
-    const { layout } = frame({ quote: LONGEST });
-    expect(layout.rigW).toBeLessThanOrEqual(390);
-    expect(layout.banner.x).toBeGreaterThanOrEqual(0);
-    expect(layout.propTip.x).toBeLessThanOrEqual(390);
-    expect(layout.lines.length).toBeGreaterThan(1);
-    expect(layout.scale).toBeGreaterThanOrEqual(3);
+  it("keeps every quote on one line, towed behind the plane, on a 390px screen", () => {
+    for (const quote of ["Listening to Free Trial", LONGEST]) {
+      const { layout } = frame({ quote });
+      expect(layout.lines).toEqual([quote.toUpperCase()]);
+      expect(layout.rigW).toBeLessThanOrEqual(390);
+      expect(layout.banner.x).toBeGreaterThanOrEqual(0);
+      expect(layout.propTip.x).toBeLessThanOrEqual(390);
+      expect(layout.banner.x + layout.banner.w).toBeLessThanOrEqual(layout.tail.x);
+      expect(layout.scale).toBeGreaterThanOrEqual(2);
+    }
   });
 
   it("uses each city's banner colors and the same plane", () => {
@@ -131,7 +134,7 @@ describe("motion and detail", () => {
       .sort((a, b) => a - b)
       .join(",");
     const freeX = first.layout.banner.x;
-    const towX = first.layout.banner.x + first.layout.banner.w - first.layout.scale;
+    const towX = first.layout.banner.x + first.layout.banner.w - first.layout.textScale;
     expect(columnYs(first.pixels, freeX)).not.toBe(columnYs(later.pixels, freeX));
     expect(columnYs(first.pixels, towX)).toBe(columnYs(later.pixels, towX));
   });
@@ -182,14 +185,34 @@ describe("motion and detail", () => {
   });
 });
 
-describe("wrapBannerLines", () => {
-  it("keeps words whole and uppercases the quote", () => {
-    expect(wrapBannerLines("  flat   white ", 20)).toEqual(["FLAT WHITE"]);
-    const lines = wrapBannerLines(LONGEST, 16);
-    expect(lines.length).toBeGreaterThan(1);
-    expect(lines.every((line) => line.length <= 16)).toBe(true);
-    expect(lines.join(" ")).toBe(LONGEST.toUpperCase());
-    expect(wrapBannerLines("", 12)).toEqual([]);
+describe("banner letters", () => {
+  it("uppercases the quote and does not wrap it", () => {
+    expect(bannerLine("  flat   white ")).toBe("FLAT WHITE");
+    expect(bannerLine(LONGEST)).toBe(LONGEST.toUpperCase());
+    expect(bannerLine("")).toBe("");
+  });
+
+  it("gives every letter in LISTENING the same box, even while the cloth ripples", () => {
+    for (const now of [0, 90, 200, 400]) {
+      const { pixels, layout } = frame({ quote: "Listening to Free Trial", now, width: 390 });
+      const text = pixels.filter((pixel) => pixel.kind === "text" && pixel.ch !== " ");
+      const boxes = [];
+      for (const index of new Set(text.map((pixel) => pixel.index))) {
+        const ink = text.filter((pixel) => pixel.index === index);
+        const glyph = ink[0].ch;
+        if (!"LISTENING".includes(glyph)) continue;
+        const x0 = Math.min(...ink.map((pixel) => pixel.x));
+        const y0 = Math.min(...ink.map((pixel) => pixel.y));
+        const x1 = Math.max(...ink.map((pixel) => pixel.x + pixel.w));
+        const y1 = Math.max(...ink.map((pixel) => pixel.y + pixel.h));
+        boxes.push({ w: x1 - x0, h: y1 - y0 });
+        expect(ink.every((pixel) => pixel.w === layout.textScale && pixel.h === layout.textScale)).toBe(true);
+      }
+      expect(boxes.length).toBeGreaterThan(3);
+      expect(new Set(boxes.map((box) => `${box.w}x${box.h}`)).size).toBe(1);
+      expect(boxes[0].w).toBe(3 * layout.textScale);
+      expect(boxes[0].h).toBe(5 * layout.textScale);
+    }
   });
 
   it("treats an unknown direction as flying right", () => {

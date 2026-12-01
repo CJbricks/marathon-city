@@ -264,47 +264,20 @@ function glyphFor(ch) {
   return FONT[ch] || MISSING;
 }
 
-// Break on spaces so a word stays whole. A 40-letter quote on one line
-// would shove the plane off a phone, so the cloth grows a second row
-// instead of shrinking the letters.
-export function wrapBannerLines(quote, maxChars) {
-  const clean = String(quote || "").toUpperCase().replace(/\s+/g, " ").trim();
-  if (!clean) return [];
-  const limit = Math.max(8, maxChars);
-  const words = clean.split(" ");
-  const lines = [];
-  let line = "";
-  for (const word of words) {
-    const next = line ? `${line} ${word}` : word;
-    if (next.length <= limit) {
-      line = next;
-      continue;
-    }
-    if (line) lines.push(line);
-    if (word.length > limit) {
-      for (let i = 0; i < word.length; i += limit) lines.push(word.slice(i, i + limit));
-      line = "";
-    } else {
-      line = word;
-    }
-  }
-  if (line) lines.push(line);
-  return lines;
+// One line, always. A second row put "TRIAL" under "LISTENING" on a
+// phone, which read as a banner hanging down rather than cloth streaming
+// back from the tail. The letters shrink, in whole cells, until the
+// cloth, the rope, and the plane fit the view.
+export function bannerLine(quote) {
+  return String(quote || "").toUpperCase().replace(/\s+/g, " ").trim();
 }
 
-function bannerSize(lines) {
-  const longest = lines.reduce((max, line) => Math.max(max, line.length), 0);
-  const cols = HEM * 2 + PAD * 2 + longest * ADVANCE;
-  const rows = HEM * 2 + PAD * 2 + lines.length * GLYPH_H + Math.max(0, lines.length - 1);
-  return { cols, rows, longest };
-}
-
-function maxCharsFor(screenW, scale, leadPx) {
-  const rope = ROPE_CELLS * scale;
-  const margin = 8;
-  const chrome = (HEM * 2 + PAD * 2) * scale;
-  const room = screenW - leadPx - rope - margin - chrome;
-  return Math.max(8, Math.floor(room / (ADVANCE * scale)));
+function bannerGrid(chars) {
+  if (!chars) return { cols: 0, rows: 0 };
+  return {
+    cols: HEM * 2 + PAD * 2 + chars * ADVANCE,
+    rows: HEM * 2 + PAD * 2 + GLYPH_H,
+  };
 }
 
 function leadPixels(scale, noseX, tailX) {
@@ -312,15 +285,30 @@ function leadPixels(scale, noseX, tailX) {
 }
 
 // The free end flops by one cell. The end tied to the rope does not, or
-// the knot would swim off the tow line. The wave is long compared with a
-// letter: a short wave stair-steps the strokes and the quote stops being
-// readable. `fromTow` is 0 at the plane and 1 at the loose edge, and that
-// swaps when the plane turns around.
+// the knot would swim off the tow line. `fromTow` is 0 at the plane and
+// 1 at the loose edge, and that swaps when the plane turns around.
 function waveCells(col, cols, now, direction) {
   if (cols <= 1) return 0;
   const fromTow = direction === 1 ? (cols - 1 - col) / (cols - 1) : col / (cols - 1);
   const amp = fromTow * 1.15;
   return Math.round(Math.sin(col * 0.22 - now / 160) * amp);
+}
+
+// One offset for the whole letter. Rounding the wave once per column
+// shifted a stroke by a whole cell while the column beside it stayed
+// put, so an I on the slope drew shorter than the E next to it. The
+// cloth under that letter uses the same offset. The step, if there is
+// one, happens in the gap between letters.
+function waveForColumn(col, cols, now, direction, chars) {
+  const inner = col - (HEM + PAD);
+  if (chars > 0 && inner >= 0) {
+    const charIndex = Math.floor(inner / ADVANCE);
+    const within = inner - charIndex * ADVANCE;
+    if (charIndex < chars && within < GLYPH_W) {
+      return waveCells(HEM + PAD + charIndex * ADVANCE + 1, cols, now, direction);
+    }
+  }
+  return waveCells(col, cols, now, direction);
 }
 
 function clothColor(col, row, cols, rows, palette) {
@@ -335,9 +323,29 @@ function clothColor(col, row, cols, rows, palette) {
   return palette.shade;
 }
 
-function scalesFor(screenW) {
+function planeScalesFor(screenW) {
   if (screenW >= 1000) return [DESK_SCALE, PHONE_SCALE, 2];
   return [PHONE_SCALE, 2];
+}
+
+// Largest plane first, then the largest letter size that still leaves
+// the rope and the nose on screen. Letters never get chunkier than the
+// plane, or the cloth would overpower the wings.
+function chooseRig(width, quote, ends) {
+  const line = bannerLine(quote);
+  const grid = bannerGrid(line.length);
+  let chosen = null;
+  for (const scale of planeScalesFor(width)) {
+    const lead = leadPixels(scale, ends.maxX, ends.minX);
+    const rope = line ? ROPE_CELLS * scale : 0;
+    for (let textScale = scale; textScale >= 1; textScale -= 1) {
+      const bannerW = grid.cols * textScale;
+      const rigW = lead + rope + bannerW;
+      chosen = { scale, textScale, line, grid, bannerW, rope, rigW, lead };
+      if (!line || rigW <= width - 4) return chosen;
+    }
+  }
+  return chosen;
 }
 
 function propFrame(now) {
@@ -358,19 +366,9 @@ export function flyoverLayout(spec) {
     return { direction, progress, now, theme, lines: [], scale: PHONE_SCALE, empty: true };
   }
 
-  let chosen = null;
-  for (const scale of scalesFor(width)) {
-    const lead = leadPixels(scale, ends.maxX, ends.minX);
-    const lines = wrapBannerLines(spec?.quote, maxCharsFor(width, scale, lead));
-    const grid = lines.length ? bannerSize(lines) : { cols: 0, rows: 0 };
-    const bannerW = grid.cols * scale;
-    const rope = lines.length ? ROPE_CELLS * scale : 0;
-    const rigW = lead + rope + bannerW;
-    chosen = { scale, lines, grid, bannerW, rope, rigW, lead };
-    if (rigW <= width - 4) break;
-  }
-
-  const { scale, lines, grid, bannerW, rope, rigW, lead } = chosen;
+  const chosen = chooseRig(width, spec?.quote, ends);
+  const { scale, textScale, line, grid, bannerW, rope, rigW, lead } = chosen;
+  const lines = line ? [line] : [];
   const bob = Math.round(Math.sin(progress * Math.PI * 2) * 2) * scale;
   // Clear of the MENU button, and still in the sky rather than on the roofs.
   const centerY = Math.round(Math.max(64, height * 0.14) + bob);
@@ -382,7 +380,7 @@ export function flyoverLayout(spec) {
   const tailEnd = direction === 1 ? width + rope + bannerW : -(rope + bannerW);
   const tailX = Math.round(tailStart + progress * (tailEnd - tailStart));
   const bannerX = direction === 1 ? tailX - rope - bannerW : tailX + rope;
-  const bannerY = lines.length ? Math.round(centerY - (grid.rows * scale) / 2) : centerY;
+  const bannerY = lines.length ? Math.round(centerY - (grid.rows * textScale) / 2) : centerY;
 
   const noseX = direction === 1 ? tailX + lead - PROP_REACH * scale : tailX - (lead - PROP_REACH * scale);
   const propTipX = direction === 1 ? tailX + lead : tailX - lead;
@@ -394,6 +392,7 @@ export function flyoverLayout(spec) {
     now,
     theme,
     scale,
+    textScale,
     lines,
     rigW,
     centerY,
@@ -404,7 +403,7 @@ export function flyoverLayout(spec) {
     tail: { x: tailX, y: centerY },
     nose: { x: noseX, y: centerY },
     propTip: { x: propTipX, y: centerY },
-    banner: { x: bannerX, y: bannerY, w: bannerW, h: grid.rows * scale, cols: grid.cols, rows: grid.rows },
+    banner: { x: bannerX, y: bannerY, w: bannerW, h: grid.rows * textScale, cols: grid.cols, rows: grid.rows },
     rope: lines.length
       ? {
           from: { x: tailX, y: centerY },
@@ -510,44 +509,43 @@ function emitRope(pixels, layout) {
 }
 
 function emitBanner(pixels, layout) {
-  const { banner, direction, now, scale, lines, theme } = layout;
+  const { banner, direction, now, textScale, lines, theme } = layout;
   if (!lines.length || banner.w <= 0) return;
   const palette = bannerPalette(theme);
   const { cols, rows } = banner;
+  const chars = lines[0].length;
+  const cell = textScale;
   for (let row = 0; row < rows; row += 1) {
     for (let col = 0; col < cols; col += 1) {
-      const wave = waveCells(col, cols, now, direction);
-      const x = banner.x + col * scale;
-      const y = banner.y + (row + wave) * scale;
-      pushCell(pixels, { x, y: y + scale, w: scale, h: scale }, PLANE_COLORS.shadow, 0.28, "shadow");
-      pushCell(pixels, { x, y, w: scale, h: scale }, clothColor(col, row, cols, rows, palette), 1, "banner");
+      const wave = waveForColumn(col, cols, now, direction, chars);
+      const x = banner.x + col * cell;
+      const y = banner.y + (row + wave) * cell;
+      pushCell(pixels, { x, y: y + cell, w: cell, h: cell }, PLANE_COLORS.shadow, 0.28, "shadow");
+      pushCell(pixels, { x, y, w: cell, h: cell }, clothColor(col, row, cols, rows, palette), 1, "banner");
     }
   }
 
-  let index = 0;
-  lines.forEach((line, lineIndex) => {
-    for (let charIndex = 0; charIndex < line.length; charIndex += 1) {
-      const ch = line[charIndex];
-      const bits = glyphFor(ch);
-      const originCol = HEM + PAD + charIndex * ADVANCE;
-      const originRow = HEM + PAD + lineIndex * (GLYPH_H + 1);
-      for (let bit = 0; bit < bits.length; bit += 1) {
-        if (bits[bit] !== "1") continue;
-        const col = originCol + (bit % GLYPH_W);
-        const row = originRow + Math.floor(bit / GLYPH_W);
-        const wave = waveCells(col, cols, now, direction);
-        pushCell(
-          pixels,
-          { x: banner.x + col * scale, y: banner.y + (row + wave) * scale, w: scale, h: scale },
-          palette.ink,
-          1,
-          "text",
-          { ch, index },
-        );
-      }
-      index += 1;
+  const line = lines[0];
+  for (let charIndex = 0; charIndex < line.length; charIndex += 1) {
+    const ch = line[charIndex];
+    const bits = glyphFor(ch);
+    const originCol = HEM + PAD + charIndex * ADVANCE;
+    const originRow = HEM + PAD;
+    const wave = waveForColumn(originCol, cols, now, direction, chars);
+    for (let bit = 0; bit < bits.length; bit += 1) {
+      if (bits[bit] !== "1") continue;
+      const col = originCol + (bit % GLYPH_W);
+      const row = originRow + Math.floor(bit / GLYPH_W);
+      pushCell(
+        pixels,
+        { x: banner.x + col * cell, y: banner.y + (row + wave) * cell, w: cell, h: cell },
+        palette.ink,
+        1,
+        "text",
+        { ch, index: charIndex },
+      );
     }
-  });
+  }
 }
 
 export function flyoverFrame(spec) {
