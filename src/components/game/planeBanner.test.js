@@ -75,7 +75,7 @@ describe("flyoverLayout", () => {
   it("uses each city's banner colors and the same plane", () => {
     const cockpits = [];
     const cloths = [];
-    for (const theme of ["Denver", "Austin", "Tokyo", "Flagstaff"]) {
+    for (const theme of ["Denver", "Austin", "Tokyo", "Flagstaff", "Boston"]) {
       const { pixels } = frame({ theme });
       const palette = bannerPalette(theme);
       expect(pixels.some((pixel) => pixel.kind === "banner" && pixel.color === palette.cloth)).toBe(true);
@@ -84,8 +84,8 @@ describe("flyoverLayout", () => {
       cockpits.push(pixels.some((pixel) => pixel.kind === "body" && pixel.color === PLANE_COLORS.cockpit));
       cloths.push(palette.cloth);
     }
-    expect(cockpits).toEqual([true, true, true, true]);
-    expect(new Set(cloths).size).toBe(4);
+    expect(cockpits).toEqual([true, true, true, true, true]);
+    expect(new Set(cloths).size).toBe(5);
   });
 });
 

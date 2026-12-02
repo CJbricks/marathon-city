@@ -4,7 +4,7 @@
 // read as a sign hanging in the page, not as cloth behind an airplane.
 // Both are drawn here, in screen pixels, on the same pass as the old
 // plane. The city texture is not involved, so Denver, Austin, Tokyo,
-// and Flagstaff keep their own buildings. Only the cloth colors change,
+// Flagstaff, and Boston keep their own buildings. Only the cloth colors change,
 // and those colors are the banner colors already chosen for each frame.
 //
 // The plane always faces the way it is moving. The banner always sits
@@ -183,6 +183,7 @@ const BANNER_THEMES = {
   Austin: { cloth: 0xf4e6c8, ink: 0x3a2414, hem: 0xbf5700 },
   Tokyo: { cloth: 0xf7f4ee, ink: 0x1c2430, hem: 0xc9b062 },
   Flagstaff: { cloth: 0xf4e6d0, ink: 0x0c1422, hem: 0xf4a030 },
+  Boston: { cloth: 0xefead7, ink: 0x252c45, hem: 0x652631 },
 };
 
 // Four poses. The ticker steps `now`, so the blades turn without a

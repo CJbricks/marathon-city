@@ -153,15 +153,17 @@ describe("occlusion", () => {
 });
 
 describe("theme seam", () => {
-  it("paints Denver, Austin, Tokyo, and Flagstaff, and falls back for a city that is not open", () => {
-    expect(themeNames()).toEqual(["Denver", "Austin", "Tokyo", "Flagstaff"]);
+  it("paints Denver, Austin, Tokyo, Flagstaff, and Boston, and falls back for a city that is not open", () => {
+    expect(themeNames()).toEqual(["Denver", "Austin", "Tokyo", "Flagstaff", "Boston"]);
     expect(themeFor("Denver").id).toBe("Denver");
     expect(themeFor("Austin").id).toBe("Austin");
     expect(themeFor("Tokyo").id).toBe("Tokyo");
     expect(themeFor("Flagstaff").id).toBe("Flagstaff");
+    expect(themeFor("Boston").id).toBe("Boston");
     expect(themeFor("Austin")).not.toBe(themeFor("Denver"));
     expect(themeFor("Tokyo")).not.toBe(themeFor("Denver"));
     expect(themeFor("Flagstaff")).not.toBe(themeFor("Denver"));
+    expect(themeFor("Boston")).not.toBe(themeFor("Denver"));
     expect(themeFor("Boulder")).toBe(themeFor("Denver"));
     expect(themeFor("New York")).toBe(themeFor("Denver"));
     expect(themeFor("")).toBe(themeFor("Denver"));
@@ -170,11 +172,15 @@ describe("theme seam", () => {
     expect(typeof themeFor("Tokyo").drawHorizon).toBe("function");
     expect(typeof themeFor("Flagstaff").drawBuilding).toBe("function");
     expect(typeof themeFor("Flagstaff").drawHorizon).toBe("function");
+    expect(typeof themeFor("Boston").drawBuilding).toBe("function");
+    expect(typeof themeFor("Boston").drawHorizon).toBe("function");
+    expect(themeFor("Boston").drawHorizon.length).toBe(3);
     expect(themeFor("Denver").drawHorizon).toBeUndefined();
     expect(themeFor("Denver").sidewalk.day).not.toBe(themeFor("Denver").road.day);
     expect(themeFor("Austin").sidewalk.day).not.toBe(themeFor("Denver").sidewalk.day);
     expect(themeFor("Tokyo").sidewalk.day).not.toBe(themeFor("Denver").sidewalk.day);
     expect(themeFor("Flagstaff").sidewalk.day).not.toBe(themeFor("Denver").sidewalk.day);
+    expect(themeFor("Boston").sidewalk.day).not.toBe(themeFor("Denver").sidewalk.day);
     expect(themeFor("Austin").labels.unionStation).toBe("Congress Avenue Bridge");
     expect(themeFor("Austin").labels.courthouse).toBe("UT Tower");
     expect(themeFor("Austin").labels.cathedral).toBe("Saint Mary Cathedral");
@@ -223,11 +229,35 @@ describe("theme seam", () => {
     expect(themeFor("Flagstaff").labels["Confluence Park bridge"]).toBe("Aspen Avenue");
     expect(themeFor("Flagstaff").labels["16th Street Mall"]).toBe("South Beaver Street");
     expect(themeFor("Flagstaff").labels["Red Rocks Amphitheatre"]).toBe("Walnut Canyon");
+    expect(themeFor("Boston").labels.unionStation).toBe("Paul Revere House");
+    expect(themeFor("Boston").labels.courthouse).toBe("Paul Revere Statue");
+    expect(themeFor("Boston").labels.artMuseum).toBe("Faneuil Hall");
+    expect(themeFor("Boston").labels.capitol).toBe("Old State House");
+    expect(themeFor("Boston").labels.cathedral).toBe("Old South Meeting House");
+    expect(themeFor("Boston").labels.boylstonFinish).toBe("Boylston Street");
+    expect(themeFor("Boston").labels.fenwayPark).toBe("Fenway Park");
+    expect(themeFor("Boston").labels["Cherry Creek Trail"]).toBe("Freedom Trail");
+    expect(themeFor("Boston").labels["Denver Zoo"]).toBe("Arnold Arboretum");
+    expect(themeFor("Boston").labels["Denver Botanic Gardens"]).toBe("Castle Island");
+    expect(themeFor("Boston").labels["Big Blue Bear"]).toBe("Custom House Tower");
+    expect(themeFor("Boston").labels["Denver Athletic Club"]).toBe("Trinity Church");
+    expect(themeFor("Boston").labels["Cheesman Park"]).toBe("Boston Common");
+    expect(themeFor("Boston").labels["Washington Park"]).toBe("Public Garden");
+    expect(themeFor("Boston").labels["City Park"]).toBe("Charles River Esplanade");
+    expect(themeFor("Boston").labels["Coors Field"]).toBe("Minuteman Bikeway");
+    expect(themeFor("Boston").labels["Ball Arena"]).toBe("Harvard Bridge");
+    expect(themeFor("Boston").labels["Empower Field at Mile High"]).toBe("Emerald Necklace");
+    expect(themeFor("Boston").labels["Confluence Park bridge"]).toBe("Newbury Street");
+    expect(themeFor("Boston").labels["16th Street Mall"]).toBe("Beacon Street");
+    expect(themeFor("Boston").labels["Red Rocks Amphitheatre"]).toBe("Commonwealth Avenue");
     const denverWords = ["Union Station", "Cherry Creek Trail", "Cheesman Park", "Coors Field", "Big Blue Bear"];
     for (const value of Object.values(themeFor("Tokyo").labels)) {
       expect(denverWords).not.toContain(value);
     }
     for (const value of Object.values(themeFor("Flagstaff").labels)) {
+      expect(denverWords).not.toContain(value);
+    }
+    for (const value of Object.values(themeFor("Boston").labels)) {
       expect(denverWords).not.toContain(value);
     }
   });
@@ -238,6 +268,7 @@ describe("theme seam", () => {
     expect(resolveTheme("austin")).toBe("Austin");
     expect(resolveTheme("tokyo")).toBe("Tokyo");
     expect(resolveTheme("flagstaff")).toBe("Flagstaff");
+    expect(resolveTheme("boston")).toBe("Boston");
     expect(resolveTheme("Denver")).toBe("Denver");
     expect(resolveTheme("Boulder")).toBeNull();
     expect(resolveTheme("New York")).toBeNull();
@@ -246,8 +277,10 @@ describe("theme seam", () => {
     expect(themeClass("Austin")).toBe("theme-austin");
     expect(themeClass("Tokyo")).toBe("theme-tokyo");
     expect(themeClass("Flagstaff")).toBe("theme-flagstaff");
-    expect(PICKER_CITIES).toEqual(["AUSTIN", "DENVER", "FLAGSTAFF", "NEW YORK", "TOKYO"]);
+    expect(themeClass("Boston")).toBe("theme-boston");
+    expect(PICKER_CITIES).toEqual(["AUSTIN", "DENVER", "FLAGSTAFF", "BOSTON", "TOKYO"]);
     expect(PICKER_CITIES).not.toContain("BOULDER");
+    expect(PICKER_CITIES).not.toContain("NEW YORK");
   });
 
   it("keeps Denver's midday sky and paints Austin warmer, on dry ground", () => {
@@ -678,6 +711,125 @@ describe("Flagstaff landmarks", () => {
   });
 });
 
+describe("Boston landmarks", () => {
+  const light = lightingAtMinutes(12 * 60 + 30);
+  const night = lightingAtMinutes(22 * 60);
+
+  function count(data, pred) {
+    let n = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      if (pred(data[i], data[i + 1], data[i + 2])) n += 1;
+    }
+    return n;
+  }
+
+  const gold = (r, g, b) => r > 180 && g > 120 && b < 90;
+  const brick = (r, g, b) => r > 110 && r > g + 25 && r > b + 25;
+  const white = (r, g, b) => r > 210 && g > 200 && b > 170;
+  const wood = (r, g, b) => r > 120 && g > 70 && b < 130 && r > b + 15 && g < 190;
+  const green = (r, g, b) => g > r + 8 && g > b && g > 50;
+  const glass = (r, g, b) => b > r + 10 && b > 70;
+  const navy = (r, g, b) => r < 60 && g < 70 && b < 100 && b > r;
+  const teal = (r, g, b) => b > r + 15 && g > 80 && b > 80 && Math.abs(g - b) < 40;
+  const glow = (r, g, b) => r > 230 && g > 160 && g < 220 && b > 90 && b < 160;
+  const dark = (r, g, b) => r < 40 && g < 50 && b < 40;
+
+  function shape(kind, name, stories) {
+    const city = { buildings: [], landmarks: [], parks: [], sideQuests: [] };
+    if (kind === "landmark") city.landmarks.push({ key: name, x: 8, y: 8 });
+    if (kind === "park") city.parks.push({ name, x: 8, y: 8 });
+    if (kind === "building") {
+      city.buildings.push({
+        id: 1,
+        type: name,
+        x: 4,
+        y: 4,
+        status: "complete",
+        targetStories: stories,
+        storiesBuilt: stories,
+        variant: 1,
+      });
+    }
+    return listProps(city)[0];
+  }
+
+  it("draws the Old State House in brick and ivory, not Denver gold", () => {
+    const house = paintPropPixels(shape("building", "capitol", 13), light, "Boston");
+    const denver = paintPropPixels(shape("building", "capitol", 13), light, "Denver");
+    expect(count(denver.data, gold)).toBeGreaterThan(30);
+    expect(count(house.data, gold)).toBeLessThan(10);
+    expect(count(house.data, brick)).toBeGreaterThan(40);
+    expect(count(house.data, white)).toBeGreaterThan(20);
+  });
+
+  it("draws the steeple, the hall, the meeting house, the finish line, and Fenway", () => {
+    const statue = paintPropPixels(shape("landmark", "courthouse"), light, "Boston");
+    const statueNight = paintPropPixels(shape("landmark", "courthouse"), night, "Boston");
+    const hall = paintPropPixels(shape("landmark", "artMuseum"), light, "Boston");
+    const meeting = paintPropPixels(shape("landmark", "cathedral"), light, "Boston");
+    const line = paintPropPixels(shape("landmark", "boylstonFinish"), light, "Boston");
+    const park = paintPropPixels(shape("landmark", "fenwayPark"), light, "Boston");
+    expect(paintPropPixels(shape("landmark", "boylstonFinish"), light, "Denver")).toBeNull();
+    expect(paintPropPixels(shape("landmark", "fenwayPark"), light, "Denver")).toBeNull();
+    expect(count(statue.data, white)).toBeGreaterThan(20);
+    expect(count(statue.data, glow)).toBe(0);
+    expect(count(statueNight.data, glow)).toBeGreaterThan(4);
+    expect(count(hall.data, brick)).toBeGreaterThan(20);
+    expect(count(hall.data, white)).toBeGreaterThan(15);
+    expect(count(meeting.data, white)).toBeGreaterThan(20);
+    expect(count(line.data, white)).toBeGreaterThan(10);
+    expect(count(line.data, gold)).toBeLessThan(5);
+    expect(count(park.data, green)).toBeGreaterThan(30);
+    expect(count(park.data, dark)).toBeGreaterThan(15);
+    expect(count(park.data, glass)).toBeLessThan(8);
+  });
+
+  it("draws clapboard houses, brick rows, stone blocks, and cupola blocks", () => {
+    const house = paintPropPixels(shape("building", "rowhouse", 3), light, "Boston");
+    const row = paintPropPixels(shape("building", "mixeduse", 5), light, "Boston");
+    const block = paintPropPixels(shape("building", "office", 10), light, "Boston");
+    const civic = paintPropPixels(shape("building", "skyscraper", 24), light, "Boston");
+    expect(count(house.data, wood)).toBeGreaterThan(15);
+    expect(count(row.data, brick)).toBeGreaterThan(40);
+    expect(count(row.data, navy)).toBeGreaterThan(8);
+    expect(count(block.data, glass)).toBeLessThan(8);
+    expect(count(block.data, brick) + count(block.data, white)).toBeGreaterThan(20);
+    expect(count(civic.data, glass)).toBeLessThan(12);
+    expect(count(civic.data, gold)).toBeLessThan(10);
+    expect(count(civic.data, white)).toBeGreaterThan(15);
+    expect(count(civic.data, brick)).toBeGreaterThan(20);
+  });
+
+  it("keeps the Common dry and puts water only inside the Garden and the Esplanade", () => {
+    const common = paintPropPixels(shape("park", "Cheesman Park"), light, "Boston");
+    const garden = paintPropPixels(shape("park", "Washington Park"), light, "Boston");
+    const esplanade = paintPropPixels(shape("park", "City Park"), light, "Boston");
+    expect(count(common.data, teal)).toBe(0);
+    expect(count(common.data, green)).toBeGreaterThan(12);
+    expect(count(garden.data, teal)).toBeGreaterThan(8);
+    expect(count(esplanade.data, teal)).toBeGreaterThan(8);
+  });
+
+  it("mirrors ordinary buildings on a quarter turn and leaves landmarks upright", () => {
+    const city = {
+      viewQuarter: 1,
+      buildings: [{ id: 1, type: "rowhouse", x: 4, y: 4, status: "complete", targetStories: 3, storiesBuilt: 3, variant: 0 }],
+      landmarks: [
+        { key: "fenwayPark", x: 5, y: 5 },
+        { key: "courthouse", x: 6, y: 6 },
+      ],
+      parks: [{ name: "Cheesman Park", x: 7, y: 7 }],
+      sideQuests: [{ name: "Coors Field", x: 8, y: 8 }],
+    };
+    const turned = listProps(city);
+    expect(turned.find((prop) => prop.id.startsWith("b:")).mirror).toBe(true);
+    expect(turned.filter((prop) => !prop.id.startsWith("b:")).every((prop) => prop.mirror === false)).toBe(true);
+    const straight = listProps({ ...city, viewQuarter: 0 });
+    expect(straight.find((prop) => prop.id.startsWith("b:")).mirror).toBe(false);
+  });
+});
+
 describe("mover occlusion", () => {
   const light = lightingAtMinutes(12 * 60 + 30);
 
@@ -756,6 +908,14 @@ describe("mover occlusion", () => {
     ["Flagstaff", landmark("walkupSkydome", 17, 12)],
     ["Flagstaff", capitol],
     ["Flagstaff", tower],
+    ["Boston", landmark("courthouse", 13, 14)],
+    ["Boston", landmark("unionStation", 14, 14)],
+    ["Boston", landmark("artMuseum", 14, 13)],
+    ["Boston", landmark("cathedral", 14, 8)],
+    ["Boston", landmark("boylstonFinish", 16, 11)],
+    ["Boston", landmark("fenwayPark", 17, 12)],
+    ["Boston", capitol],
+    ["Boston", tower],
   ];
 
   it.each(cases)("hides a walker behind the %s sprite and keeps one in front", (theme, prop) => {

@@ -6,14 +6,16 @@
 // asOfDate is the fixture date used by the golden test. A live replay passes
 // today's date instead, so a finished quiet week can still earn a park.
 //
-// cities.Austin, cities.Tokyo, and cities.Flagstaff are the numbers Denver
-// does not share. The simulator reads a block only when the save's city is
-// that name. Austin's three landmarks stay Austin's. Tokyo adds the Skytree
-// at the same 500-mile line the library uses, and nothing else. Flagstaff
-// adds Heritage Square at 250 lifetime miles and the Walkup Skydome at 500.
-// The shared slots (the depot, the observatory, the mansion, the hotels)
-// are not copied into that block. The drawings live in themes/austin.js,
-// themes/tokyo.js, and themes/flagstaff.js.
+// cities.Austin, cities.Tokyo, cities.Flagstaff, and cities.Boston are the
+// numbers Denver does not share. The simulator reads a block only when the
+// save's city is that name. Austin's three landmarks stay Austin's. Tokyo
+// adds the Skytree at the same 500-mile line the library uses, and nothing
+// else. Flagstaff adds Heritage Square at 250 lifetime miles and the Walkup
+// Skydome at 500. Boston adds the Boylston Street finish at 250 and Fenway
+// Park at 500, the same two lines. The shared slots (the house, the statue,
+// the hall, the meeting house, the Old State House) are not copied into
+// that block. The drawings live in themes/austin.js, themes/tokyo.js,
+// themes/flagstaff.js, and themes/boston.js.
 
 const rules = {
   asOfDate: "2026-10-29",
@@ -191,7 +193,8 @@ const rules = {
 
   // City-specific landmarks. Denver's replay never reads this object, so
   // Union Station, the Capitol, and the lot map stay put. Austin's three,
-  // Tokyo's Skytree, and Flagstaff's square and dome are the only entries.
+  // Tokyo's Skytree, Flagstaff's square and dome, and Boston's finish line
+  // and Fenway are the only entries.
   // `at` is
   // [blockX, blockY, lotX, lotY] on the 7×7 map. The lot is held empty
   // until the landmark unlocks, which is what keeps it off someone else's
@@ -280,6 +283,35 @@ const rules = {
           // East of downtown, not the library's tile and not the Skytree's,
           // so the three cities are not standing on the same square.
           at: [6, 2, 0, 1],
+        },
+      },
+    },
+    // Boston shares every other milestone with Denver, Austin, Tokyo, and
+    // Flagstaff. Two extras, each on its own lot, so neither one takes the
+    // civic square the Old State House already uses. The finish line is 250
+    // lifetime miles, the same number that starts the Old State House, and
+    // it is a different slot: the State House still has to be built with the
+    // next 13.1 miles. Fenway is the 500-mile line the library, the Skytree,
+    // and the Skydome use. The gallery and the bakery are not in this
+    // object, so a Boston replay does not earn them.
+    Boston: {
+      landmarks: {
+        boylstonFinish: {
+          name: "Boylston Street",
+          cumulativeRunMiles: 250,
+          max: 1,
+          // South of downtown, on a lot the camera can see. Not the
+          // Heritage Square tile, not a road, and not a side-quest block.
+          // [blockX, blockY, lotX, lotY].
+          at: [2, 5, 1, 0],
+        },
+        fenwayPark: {
+          name: "Fenway Park",
+          cumulativeRunMiles: 500,
+          max: 1,
+          // East of downtown, not the Skydome's tile and not the Skytree's,
+          // so the cities are not standing on the same square.
+          at: [6, 4, 0, 1],
         },
       },
     },

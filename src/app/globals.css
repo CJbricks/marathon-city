@@ -8,9 +8,11 @@
    for an Austin city only: burnt orange frame, cream type, cedar ground.
    .theme-tokyo is navy, white pinstripes, one red disc, and gold trim.
    .theme-flagstaff is dark-sky navy, sandstone, and neon amber.
+   .theme-boston is navy, ivory, fired brick, and wine.
    A screen with no theme class still looks exactly like Denver.
    The slab face is only the Tokyo title and the Tokyo city name.
    The condensed gothic is only the Flagstaff title and the Flagstaff
+   city name. The soft serif is only the Boston title and the Boston
    city name. Buttons stay on the pixel face. See layout.js. */
 :root {
   --mc-page: #05143a;
@@ -198,6 +200,72 @@
 
 .theme-flagstaff .city-screen {
   box-shadow: inset 0 0 0 3px #c45c3a, inset 0 0 0 5px #f4a030;
+}
+
+/* Boston. Navy field, fired-brick frame, ivory type, one wine accent.
+   The stripe is a fall band: forest, brick, wine, ivory. The dot in the
+   top stripe is a gas lamp, not a seal. The serif is the title and the
+   city name only. Buttons keep the pixel face. */
+.theme-boston {
+  --mc-page: #252c45;
+  --mc-stage: #252c45;
+  --mc-border: #9a504d;
+  --mc-accent: #652631;
+  --mc-ink: #252c45;
+  --mc-btn: #9a504d;
+  --mc-muted: #efead7;
+  --mc-card: #374f2f;
+  --mc-card-text: #efead7;
+  --mc-stripe: linear-gradient(#374f2f, #9a504d, #652631, #efead7);
+  --mc-hud: #252c45;
+  --mc-hud-text: #efead7;
+  --mc-title: #efead7;
+  --mc-name: #efead7;
+  --mc-ready: #374f2f;
+  --mc-warn: #9a504d;
+  --mc-pop: #652631;
+  --mc-pop-ink: #efead7;
+  --mc-banner: #efead7;
+  --mc-banner-ink: #252c45;
+  --mc-banner-border: #652631;
+  --mc-note: #652631;
+  --mc-skyfill: #7e9ebe;
+}
+
+.theme-boston .sky-stripes {
+  background-color: #252c45;
+  background-image: var(--mc-stripe);
+}
+
+.theme-boston .sky-stripes:not(.bottom) {
+  background-image:
+    radial-gradient(circle at 50% 50%, #efead7 0 1.5px, transparent 2px),
+    var(--mc-stripe);
+}
+
+.theme-boston .pixel-title,
+.theme-boston .hud-name {
+  font-family: var(--font-fraunces), Fraunces, Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.theme-boston .pixel-title {
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.theme-boston .hud-name {
+  font-size: 14px;
+  line-height: 1.2;
+}
+
+.theme-boston .hud {
+  box-shadow: inset 0 2px 0 #9a504d;
+}
+
+.theme-boston .city-screen {
+  box-shadow: inset 0 0 0 3px #9a504d, inset 0 0 0 5px #652631;
 }
 
 html,

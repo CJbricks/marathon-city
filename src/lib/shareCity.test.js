@@ -35,6 +35,7 @@ describe("shareCaption", () => {
     expect(shareCaption({ name: "   ", theme: "Austin", miles: 0 })).toMatch(/^Austin: 0 miles/);
     expect(shareCaption({ name: "   ", theme: "Tokyo", miles: 0 })).toMatch(/^Tokyo: 0 miles/);
     expect(shareCaption({ name: "   ", theme: "Flagstaff", miles: 0 })).toMatch(/^Flagstaff: 0 miles/);
+    expect(shareCaption({ name: "   ", theme: "Boston", miles: 0 })).toMatch(/^Boston: 0 miles/);
     expect(shareCaption({ name: "", theme: "Denver", miles: Number.NaN })).toMatch(/^Denver: 0 miles/);
     expect(shareCaption({ miles: -4 })).toMatch(/^Denver: 0 miles/);
   });
@@ -114,6 +115,13 @@ describe("shareBandPalette", () => {
       rule: "#c45c3a",
     });
     expect(shareBandPalette("flagstaff").background).toBe("#0c1422");
+    expect(shareBandPalette("Boston")).toMatchObject({
+      background: "#252c45",
+      name: "#efead7",
+      stats: "#652631",
+      rule: "#9a504d",
+    });
+    expect(shareBandPalette("boston").background).toBe("#252c45");
     expect(shareBandPalette("Boulder").background).toBe("#05143a");
     expect(shareBandPalette().rule).toBe("#fdd835");
   });

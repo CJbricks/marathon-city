@@ -195,6 +195,48 @@ describe("popupForProp", () => {
     expect(popupForProp({ id: "b:4" }, city)).toBeNull();
     expect(landmarkName("Flagstaff", "tokyoSkytree")).toBeNull();
   });
+
+  it("opens a card for each Boston landmark under that place's real name", () => {
+    const city = {
+      buildings: [
+        { id: 3, type: "capitol", x: 4, y: 4, run: { date: "2024-04-01", miles: 13.1, seconds: 7000 } },
+        { id: 4, type: "rowhouse", x: 1, y: 1 },
+      ],
+      landmarks: [
+        ["unionStation", 5, 5],
+        ["courthouse", 6, 6],
+        ["artMuseum", 7, 7],
+        ["cathedral", 8, 8],
+        ["boylstonFinish", 9, 9],
+        ["fenwayPark", 10, 10],
+      ].map(([key, x, y]) => ({
+        key,
+        x,
+        y,
+        run: { date: "2024-04-02", miles: 5, seconds: 2500 },
+      })),
+    };
+    const names = {
+      capitol: "Old State House",
+      unionStation: "Paul Revere House",
+      courthouse: "Paul Revere Statue",
+      artMuseum: "Faneuil Hall",
+      cathedral: "Old South Meeting House",
+      boylstonFinish: "Boylston Street",
+      fenwayPark: "Fenway Park",
+    };
+    const house = popupForProp({ id: "b:3" }, city);
+    expect(house.key).toBe("capitol");
+    expect(landmarkName("Boston", house.key)).toBe(names.capitol);
+    for (const item of city.landmarks) {
+      const hit = popupForProp({ id: `l:${item.key}:${item.x}:${item.y}` }, city);
+      expect(hit.key).toBe(item.key);
+      expect(hit.run.date).toBe("2024-04-02");
+      expect(landmarkName("Boston", hit.key)).toBe(names[item.key]);
+    }
+    expect(popupForProp({ id: "b:4" }, city)).toBeNull();
+    expect(landmarkName("Boston", "walkupSkydome")).toBeNull();
+  });
 });
 
 describe("placeLandmarkPopup", () => {

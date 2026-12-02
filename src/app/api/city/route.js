@@ -1,6 +1,6 @@
 // POST /api/city
 // Creates one named save after the opening flow: a display name, a theme
-// (Denver, Austin, Tokyo, or Flagstaff), all-history or a start date, or demo mode, plus an
+// (Denver, Austin, Tokyo, Flagstaff, or Boston), all-history or a start date, or demo mode, plus an
 // optional race date. The name is not the theme. A missing theme is Denver,
 // so an older client still creates the Mile High city. Demo copies
 // prototype/activities.txt into this save only, so the other cities keep

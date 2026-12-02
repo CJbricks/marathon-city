@@ -1,11 +1,11 @@
 // Which set of drawings a city uses.
 //
-// The save stores a city name ("Denver", "Austin", "Tokyo", or "Flagstaff").
-// This file turns that name into the object paintScene draws with. The
-// rules, the database, and the city code do not know about pixels. Adding
-// a city is a new file in this folder, one line in THEMES, and one name
-// in names.js. Tokyo is the worked example. Flagstaff followed it. See
-// docs/NOTES.md.
+// The save stores a city name ("Denver", "Austin", "Tokyo", "Flagstaff",
+// or "Boston"). This file turns that name into the object paintScene draws
+// with. The rules, the database, and the city code do not know about
+// pixels. Adding a city is a new file in this folder, one line in THEMES,
+// and one name in names.js. Tokyo is the worked example. Flagstaff followed
+// it, and Boston followed Flagstaff. See docs/NOTES.md.
 //
 // Austin's library, gallery, and bakery are the exception to "art only".
 // Their thresholds live in rules.js under cities.Austin, and simulate.js
@@ -39,6 +39,9 @@
 //                 behind the city instead of the shared seven-peak ridge.
 //                 Tokyo uses it for a faded architectural skyline.
 //                 Flagstaff uses it for the San Francisco Peaks.
+//                 Boston uses it for the Charles, the steeples, and the
+//                 harbor. That painter does not see the view quarter, so
+//                 the backdrop does not flip when the city turns.
 //                 Omit it and the ridge runs.
 //
 // night is true at dusk and night. Denver's landmark painter ignores it.
@@ -48,6 +51,7 @@
 // The list of names a new save may use lives in names.js, not here.
 
 import { austinTheme } from "./austin";
+import { bostonTheme } from "./boston";
 import { denverTheme } from "./denver";
 import { flagstaffTheme } from "./flagstaff";
 import { tokyoTheme } from "./tokyo";
@@ -59,6 +63,7 @@ const THEMES = {
   Austin: austinTheme,
   Tokyo: tokyoTheme,
   Flagstaff: flagstaffTheme,
+  Boston: bostonTheme,
 };
 
 export function themeFor(name) {
