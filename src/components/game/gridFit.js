@@ -65,6 +65,29 @@ export function gridPlacement(screenW, screenH) {
   };
 }
 
+// Boston's opening camera. The shared fit centers the whole 1280×1000
+// picture, and on a tall phone that leaves the diamond small, with a field
+// of sand under it. This one sizes the diamond to the width and sits its
+// front just above the buttons, so the shore (just above the back corner)
+// stays on screen and the sand below the diamond does not. Other cities
+// keep gridPlacement. The backdrop uses this same frame, or the shore and
+// the roofs would not line up.
+export function bostonOpening(screenW, screenH) {
+  const w = Math.max(1, screenW);
+  const h = Math.max(1, screenH);
+  const diamondW = Math.max(1, GRID_RIGHT - GRID_LEFT);
+  const skyBand = 220;
+  const contentTop = Math.max(0, GRID_TOP - skyBand);
+  const contentH = Math.max(1, GRID_BOTTOM - contentTop);
+  const footer = Math.min(100, Math.max(64, h * 0.11));
+  const scale = Math.min((w * 0.94) / diamondW, Math.max(0.05, h - footer - 12) / contentH);
+  return {
+    scale,
+    x: (w - (GRID_LEFT + GRID_RIGHT) * scale) / 2,
+    y: h - footer - GRID_BOTTOM * scale,
+  };
+}
+
 // The ladder is the opening fit, then every whole number above it up to
 // the cap. A fit of 0.61 becomes [0.61, 1, 2, 3, 4, 5, 6]. A fit of 1.8
 // becomes [1.8, 2, 3, 4, 5, 6]. The fit itself is the only non-integer,

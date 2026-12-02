@@ -7,7 +7,7 @@
 // right place to load a font and set the document title and the share-card
 // tags. The Chakra wrapper it renders is a Client Component; see providers.js.
 
-import { Oswald, Press_Start_2P, Zilla_Slab } from "next/font/google";
+import { Fraunces, Oswald, Press_Start_2P, Zilla_Slab } from "next/font/google";
 import Providers from "./providers";
 import "./globals.css";
 
@@ -47,6 +47,19 @@ const gothic = Oswald({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-gothic",
+});
+
+// Fraunces is an old-style soft serif under the SIL Open Font License.
+// next/font downloads it at build time and serves it from this origin,
+// the same way the gothic is served. The variable is on the document so
+// CSS can name it. The face is applied only by .theme-boston, and only
+// on the title and the city name. Buttons, notes, and the other cities
+// stay on the pixel face. It is not a wordmark and not a team face.
+const fraunces = Fraunces({
+  weight: "600",
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-fraunces",
 });
 
 // These exports become tags in <head>. Next writes them; we do not add a
@@ -99,7 +112,7 @@ export default function RootLayout({ children }) {
     // className sets the pixel font on the document. The variable class
     // defines --font-pixel, which page.js points at. Both are needed:
     // the class applies the face, the variable lets other CSS name it.
-    <html lang="en" className={`${pixel.className} ${pixel.variable} ${slab.variable} ${gothic.variable}`}>
+    <html lang="en" className={`${pixel.className} ${pixel.variable} ${slab.variable} ${gothic.variable} ${fraunces.variable}`}>
       <body>
         <Providers>{children}</Providers>
       </body>

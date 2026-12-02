@@ -129,6 +129,37 @@ describe("landmark names", () => {
         name: "Walkup Skydome",
         popup: true,
       },
+      { theme: "Boston", key: "capitol", stored: "State Capitol", name: "Old State House", popup: true },
+      {
+        theme: "Boston",
+        key: "unionStation",
+        stored: "Union Station",
+        name: "Paul Revere House",
+        popup: true,
+      },
+      { theme: "Boston", key: "courthouse", stored: "Courthouse", name: "Paul Revere Statue", popup: true },
+      {
+        theme: "Boston",
+        key: "artMuseum",
+        stored: "Denver Art Museum",
+        name: "Faneuil Hall",
+        popup: true,
+      },
+      {
+        theme: "Boston",
+        key: "cathedral",
+        stored: "Cathedral Basilica",
+        name: "Old South Meeting House",
+        popup: true,
+      },
+      {
+        theme: "Boston",
+        key: "boylstonFinish",
+        stored: "Boylston Street",
+        name: "Boylston Street",
+        popup: true,
+      },
+      { theme: "Boston", key: "fenwayPark", stored: "Fenway Park", name: "Fenway Park", popup: true },
     ]);
   });
 
@@ -154,9 +185,22 @@ describe("landmark names", () => {
     expect(landmarkName("Flagstaff", "walkupSkydome")).toBe("Walkup Skydome");
     expect(landmarkName("Flagstaff", "tokyoSkytree")).toBeNull();
     expect(landmarkName("Flagstaff", "lbjLibrary")).toBeNull();
+    expect(landmarkName("Boston", "capitol")).toBe("Old State House");
+    expect(landmarkName("Boston", "unionStation")).toBe("Paul Revere House");
+    expect(landmarkName("Boston", "courthouse")).toBe("Paul Revere Statue");
+    expect(landmarkName("Boston", "artMuseum")).toBe("Faneuil Hall");
+    expect(landmarkName("Boston", "cathedral")).toBe("Old South Meeting House");
+    expect(landmarkName("Boston", "boylstonFinish")).toBe("Boylston Street");
+    expect(landmarkName("Boston", "fenwayPark")).toBe("Fenway Park");
+    expect(landmarkName("Boston", "tokyoSkytree")).toBeNull();
+    expect(landmarkName("Boston", "heritageSquare")).toBeNull();
+    expect(landmarkName("Boston", "lbjLibrary")).toBeNull();
     expect(landmarkName("Denver", "heritageSquare")).toBeNull();
     expect(landmarkName("Denver", "walkupSkydome")).toBeNull();
+    expect(landmarkName("Denver", "boylstonFinish")).toBeNull();
+    expect(landmarkName("Denver", "fenwayPark")).toBeNull();
     expect(landmarkName("Tokyo", "heritageSquare")).toBeNull();
+    expect(landmarkName("Flagstaff", "fenwayPark")).toBeNull();
     expect(landmarkName("Boulder", "capitol")).toBe("Colorado State Capitol");
   });
 

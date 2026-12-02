@@ -5,8 +5,8 @@
 // lines are decided here, with no canvas and no Pixi, so a test can lock
 // them without a browser. The pixel copy lives in shareCapture.js.
 //
-// The colors are the same hex values as the Denver, Austin, Tokyo, and
-// Flagstaff blocks in globals.css. The capture prefers the live CSS variables when
+// The colors are the same hex values as the Denver, Austin, Tokyo,
+// Flagstaff, and Boston blocks in globals.css. The capture prefers the live CSS variables when
 // it can read them. These are the backup, and they are what the tests
 // check. An unknown theme uses Denver's band, the same way an unknown
 // theme paints Denver.
@@ -82,6 +82,7 @@ const THEME_FALLBACK_NAMES = {
   austin: "Austin",
   tokyo: "Tokyo",
   flagstaff: "Flagstaff",
+  boston: "Boston",
 };
 
 export function shareCityName(name, theme) {
@@ -153,6 +154,15 @@ export function shareBandPalette(theme) {
       stats: "#f4a030",
       credit: "#e7d7c4",
       rule: "#c45c3a",
+    };
+  }
+  if (key === "boston") {
+    return {
+      background: "#252c45",
+      name: "#efead7",
+      stats: "#652631",
+      credit: "#efead7",
+      rule: "#9a504d",
     };
   }
   return {

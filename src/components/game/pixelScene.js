@@ -135,12 +135,13 @@ function skyAndLand(pen, light, theme) {
     }
   }
 
-  // A theme may paint its own horizon. Tokyo and Flagstaff do, because the
-  // ridge below is always seven peaks: Denver's range, or Austin's hills
-  // when the snow line is above them. Tokyo's horizon is a painted skyline.
-  // Flagstaff's is the San Francisco Peaks. Neither is a seed change.
-  // Omit drawHorizon and this ridge is what you get. The painter gets
-  // picture pixels only. It does not see the view quarter, so a turn
+  // A theme may paint its own horizon. Tokyo, Flagstaff, and Boston do,
+  // because the ridge below is always seven peaks: Denver's range, or
+  // Austin's hills when the snow line is above them. Tokyo's horizon is a
+  // painted skyline. Flagstaff's is the San Francisco Peaks. Boston's is
+  // the Charles, the steeples, and the harbor. None of that is a seed
+  // change. Omit drawHorizon and this ridge is what you get. The painter
+  // gets picture pixels only. It does not see the view quarter, so a turn
   // cannot flip it.
   if (typeof theme.drawHorizon === "function") {
     theme.drawHorizon(pen, horizonY, light);
@@ -424,6 +425,14 @@ export function paintExtendedBackdropPixels(light, extraTop, extraBottom, extraL
       for (let x = 0; x < left; x += 1) pen.put(x, y + top, leftEdge);
       for (let x = 0; x < right; x += 1) pen.put(left + SCENE_W + x, y + top, rightEdge);
     }
+  }
+
+  // Boston's shore is a repeating tile. Copying the edge pixel cut the
+  // river off and left a flat strip on a wide window. This paints the same
+  // tiles into the side columns. It does not see the view quarter, so a
+  // turn still cannot flip the shore. Other cities keep the edge copy.
+  if (typeof theme.extendHorizon === "function") {
+    theme.extendHorizon(pen, HORIZON_Y + top, light, -left);
   }
 
   // The rows under the picture are prairie. Extending a lake into these
