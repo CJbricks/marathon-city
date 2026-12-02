@@ -439,10 +439,11 @@ export function paintExtendedBackdropPixels(light, extraTop, extraBottom, extraL
     }
   }
 
-  // Boston's shore is a repeating tile. Copying the edge pixel cut the
-  // river off and left a flat strip on a wide window. This paints the same
-  // tiles into the side columns. It does not see the view quarter, so a
-  // turn still cannot flip the shore. Other cities keep the edge copy.
+  // Boston's shore, Flagstaff's pines, and Tokyo's far houses are strips
+  // that continue past the picture. Copying the edge pixel cut them off
+  // and left bare sky on a wide window. This paints the same strips into
+  // the side columns. It does not see the view quarter, so a turn still
+  // cannot flip them. Denver and Austin keep the edge copy.
   if (typeof theme.extendHorizon === "function") {
     theme.extendHorizon(pen, HORIZON_Y + top, light, -left);
   }

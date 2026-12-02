@@ -294,6 +294,8 @@ The pagoda is the tallest shape: a stone step, five vermilion stories, a dark ti
 
 The red disc stays a plain circle in the upper sky, and it is skipped once the stars are up. A ray around it would be a flag. Nothing in the skyline file draws a word or a team mark.
 
+The picture is 1280 wide. A wide window used to repeat the edge pixel, and the row stopped, so the sides of the viewport were bare sky. `extendHorizon` keeps painting past that edge. The pagoda, the gate, and the temple stay on their columns. Far houses and blossoms continue both ways, with the same gap the row already uses, so the join is the next eave and not a cut. The painter still does not take a view quarter.
+
 A machiya in the city is close enough for two things the distant houses only hint at. The windows are shoji: most of the opening is pale paper, with a wood bar and a mullion, not the dark glass an office uses. The engawa is a wooden deck, two posts, and a thin tile roof stuck out past the front wall. It is kept below the main eaves, or a short house would wear the porch on its head. The noren still hangs in that opening. It is color panels, not a word.
 
 Denver has no `drawHorizon`, so the seven-peak ridge still runs, snow and all. Austin has no `drawHorizon` either. Its snow line sits above the peaks, so the same ridge stays a low hill. Neither background reads this file. Flagstaff does not read it either. Its horizon is the next section.
@@ -356,6 +358,8 @@ Humphreys and Agassiz are one volcanic cluster. Their centers are close, and eac
 The lower slopes borrow the country north of town, without copying a photograph and without a race mark. A thin dirt trail switchbacks up Elden to the lookout. Small gold patches on the flanks are aspen groves. A strip of meadow sits at the tree line, the open grass in front of the peaks. The foot of the high pair is cinder, red-black, which is not the charcoal of the summits and not the sandstone of the buildings. At night three specks on the Elden trail each carry one amber pixel. That is a headlamp. There is no bib and no banner.
 
 A band of ponderosas sits on the horizon in front of the slopes. Each one is the same layered pine as the yard tree, tall and narrow, so the row is a forest and not a hedge. The sky is dark-sky navy. A faint Milky Way and a few stars are painted into it even at noon, because this sky is dark enough to hold them. At night the navy is `#0c1422` and a row of amber dots comes on along the town. Those dots are the neon warming up. They are not windows you can tap.
+
+The picture is 1280 wide. A wide window used to repeat the edge pixel, and the pines stopped, so the sides of the viewport were bare sky over prairie. `extendHorizon` keeps painting past that edge. Humphreys, Agassiz, and Elden stay on their columns. The pine row and the meadow keep their spacing and continue both ways, so the join is the next tree and the next tuft rather than a cut. The painter still does not take a view quarter. Denver's ridge and Austin's hills do not read this file. Boston's shore does not either.
 
 Nothing in the skyline file is a word, a shield, or a race mark. Denver has no `drawHorizon`, so its long range is unchanged. Austin's hills are unchanged. Tokyo's pagoda is unchanged. Boston does not read this file either. Its horizon is the next section.
 

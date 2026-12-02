@@ -218,8 +218,6 @@ describe("Boston skyline", () => {
     expect(themeFor("Boston").extendHorizon.length).toBe(4);
     expect(themeFor("Denver").extendHorizon).toBeUndefined();
     expect(themeFor("Austin").extendHorizon).toBeUndefined();
-    expect(themeFor("Tokyo").extendHorizon).toBeUndefined();
-    expect(themeFor("Flagstaff").extendHorizon).toBeUndefined();
   });
 
   it("fills the sky above a tall phone, and leaves Denver's sky flat", () => {

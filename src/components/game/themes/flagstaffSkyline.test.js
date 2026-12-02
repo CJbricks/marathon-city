@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 import { lightingAtMinutes } from "../../../lib/lighting";
-import { HORIZON_Y, SCENE_W, listProps, paintBackdropPixels, paintPropPixels } from "../pixelScene";
+import { HORIZON_Y, SCENE_W, listProps, paintBackdropPixels, paintExtendedBackdropPixels, paintPropPixels } from "../pixelScene";
 import { PEAK_PLAN } from "./flagstaffSkyline";
 import { themeFor } from "./index";
 
@@ -185,6 +185,50 @@ describe("Flagstaff skyline", () => {
       if (water(r, g, b)) wet += 1;
     }
     expect(wet).toBe(0);
+    const wide = paintExtendedBackdropPixels(noon, 30, 10, 240, 320, "Flagstaff");
+    const px = (x, y) => {
+      const i = (y * wide.width + x) * 4;
+      return [wide.data[i], wide.data[i + 1], wide.data[i + 2]];
+    };
+    // The peaks did not slide when the margin was added. A snow pixel in
+    // the picture is the same pixel in the middle of the wide texture.
+    const snowY = HORIZON_Y - humphreys.height + 4;
+    expect(px(wide.left + humphreys.x, wide.top + snowY)).toEqual(at(flagstaff, humphreys.x, snowY));
+    const meadow = (rgb) => {
+      const [r, g, b] = rgb;
+      return g > r && g > b + 10 && g > 70 && r > 40 && r < 200;
+    };
+    const pine = (rgb) => {
+      const [r, g, b] = rgb;
+      return g > r + 8 && g > b && g > 40;
+    };
+    const band = wide.top + HORIZON_Y - 2;
+    let left = 0;
+    for (let x = 4; x < wide.left - 4; x += 1) {
+      if (meadow(px(x, band)) || pine(px(x, band))) left += 1;
+    }
+    let right = 0;
+    const right0 = wide.left + SCENE_W;
+    for (let x = right0 + 4; x < wide.width - 4; x += 1) {
+      if (meadow(px(x, band)) || pine(px(x, band))) right += 1;
+    }
+    expect(left).toBeGreaterThan(150);
+    expect(right).toBeGreaterThan(200);
+    // The picture's own edge is part of the band. A sky pixel there is
+    // the old hard end, inside the phone as well as past it.
+    expect(meadow(at(flagstaff, 2, HORIZON_Y - 2)) || pine(at(flagstaff, 2, HORIZON_Y - 2))).toBe(true);
+    expect(meadow(at(flagstaff, SCENE_W - 3, HORIZON_Y - 2)) || pine(at(flagstaff, SCENE_W - 3, HORIZON_Y - 2))).toBe(true);
+    let marginSnow = 0;
+    for (let x = 0; x < wide.left; x += 2) {
+      for (let y = wide.top + 120; y < wide.top + HORIZON_Y; y += 3) {
+        const [r, g, b] = px(x, y);
+        if (r > 250 && g > 250 && b > 250) marginSnow += 1;
+      }
+    }
+    expect(marginSnow).toBe(0);
+    expect(themeFor("Flagstaff").extendHorizon.length).toBe(4);
+    expect(themeFor("Denver").extendHorizon).toBeUndefined();
+    expect(themeFor("Austin").extendHorizon).toBeUndefined();
     for (const quarter of [0, 1, 2, 3]) {
       const props = listProps({
         viewQuarter: quarter,

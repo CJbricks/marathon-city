@@ -21,7 +21,17 @@
 // the open grass at Buffalo Park, and volcanic cinders at the foot of the
 // peaks. They are not a photograph, and they are not a bib or a banner.
 // A few runners show up only at night, as dark specks with a headlamp.
+//
+// The picture is 1280 wide. A short wide window is wider than the scaled
+// picture, and the extra columns used to repeat whichever pixel was on
+// the edge. The pines and the meadow stopped inside the picture, so the
+// sides of the viewport were bare sky over prairie. Humphreys, Agassiz,
+// and Elden stay on their columns. The pine row and the meadow keep the
+// same spacing and continue past both edges. drawSkyline and extendHorizon
+// do not take a view quarter. Turning the city leaves the peaks where
+// they were.
 
+import { HORIZON_Y } from "../sceneLayout";
 import { mul, rng } from "../pixelPen";
 
 // Day mist is the theme's deep horizon blue. Night mist is the dark-sky
@@ -55,6 +65,66 @@ export const PEAK_PLAN = [
   { id: "elden", x: 940, baseHalf: 168, height: 74, snow: 0, forest: true, lookout: true },
 ];
 
+// The picture width. The pine rhythm and the town lights are measured in
+// scene pixels, so a column past this edge is the next step of the same
+// row rather than a new drawing.
+const PICTURE_W = 1280;
+
+// Same three stops as the theme sky. The margin used to copy one edge
+// pixel, and once a pine sat on that edge the copy became a flat green
+// bar between the trees. These stops refill that bar with the sky the
+// picture already uses, dither and all, before the trees are painted.
+const SKY_DAY = [
+  [0x1a, 0x2c, 0x4a],
+  [0x24, 0x36, 0x56],
+  [0x2a, 0x3a, 0x52],
+];
+const SKY_NIGHT = [
+  [0x0c, 0x14, 0x22],
+  [0x12, 0x1a, 0x2e],
+  [0x1a, 0x24, 0x36],
+];
+
+function mod(n, m) {
+  return ((n % m) + m) % m;
+}
+
+function skyStops(light) {
+  const t = Math.min(1, Math.max(light.stars || 0, (light.windowLight || 0) * 0.45));
+  return SKY_DAY.map((stop, band) => stop.map((v, i) => Math.round(v + (SKY_NIGHT[band][i] - v) * t)));
+}
+
+function skyPixel(stops, pictureY, sceneX) {
+  const t = Math.min(1, pictureY / Math.max(1, HORIZON_Y));
+  const [top, mid, horizon] = stops;
+  const c =
+    t < 0.5
+      ? top.map((v, i) => Math.round(v + (mid[i] - v) * (t * 2)))
+      : mid.map((v, i) => Math.round(v + (horizon[i] - v) * ((t - 0.5) * 2)));
+  const dither = pictureY % 4 === 3 && mod(sceneX + pictureY, 2) === 0;
+  return dither ? c.map((v) => Math.min(255, v + 8)) : c;
+}
+
+// Side columns only. The 1280 block already has its sky, and refilling it
+// would erase a star. band is how many rows above the horizon the trees
+// can reach. Above that, the edge pixel is sky, and copying it is fine.
+function prefillMarginSky(pen, horizonY, light, originX, band) {
+  const pictureLeft = -originX;
+  const pictureRight = pictureLeft + PICTURE_W;
+  if (pictureLeft === 0 && pen.width === PICTURE_W) return;
+  const stops = skyStops(light);
+  const top = horizonY - HORIZON_Y;
+  const y0 = Math.max(0, horizonY - band);
+  const y1 = Math.min(pen.height - 1, horizonY);
+  for (let y = y0; y <= y1; y += 1) {
+    const pictureY = y - top;
+    for (let x = 0; x < pen.width; x += 1) {
+      if (x >= pictureLeft && x < pictureRight) continue;
+      pen.put(x, y, skyPixel(stops, pictureY, originX + x));
+    }
+  }
+}
+
 // Amber dots along the town, under the peaks. They are scenery, not windows
 // you can tap. They stay off during the day so noon does not glow.
 const TOWN_LIGHTS = [180, 260, 340, 430, 510, 640, 760, 860, 1020, 1120, 1200];
@@ -87,7 +157,11 @@ function paintPeak(pen, peak, base, light, horizonY) {
       }
       let pigment;
       if (peak.forest) {
-        const rock = (dx + y) % 6 === 0;
+        // Picture row, not the pen row. A tall backdrop shifts pen y, and
+        // using that shifted the speckles on Elden so the wide window no
+        // longer matched the picture.
+        const pictureY = y - (horizonY - HORIZON_Y);
+        const rock = (dx + pictureY) % 6 === 0;
         pigment = rock ? ROCK : lit ? PINE_LIT : PINE;
       } else {
         pigment = shade ? ROCK_SHADE : lit ? ROCK_LIT : ROCK;
@@ -140,9 +214,20 @@ function paintPine(pen, x, base, light, horizonY, tall) {
   }
 }
 
-function paintPonderosaBand(pen, base, light, horizonY) {
-  for (let x = 14; x < 1266; x += 11) {
-    paintPine(pen, x, base, light, horizonY, x % 22 < 11);
+// First tree of the original band, and the step between trunks. The row
+// used to stop at x = 1266, which is a hard end even before the side
+// columns. Continuing the same step in both directions keeps tree 14
+// where it was and puts the next trunk on either side of the picture.
+export const PINE_START = 14;
+export const PINE_STEP = 11;
+
+function paintPonderosaBand(pen, base, light, horizonY, originX) {
+  const scene0 = originX;
+  const scene1 = originX + pen.width;
+  let scene = PINE_START + Math.floor((scene0 - PINE_START - 8) / PINE_STEP) * PINE_STEP;
+  for (; scene < scene1 + 8; scene += PINE_STEP) {
+    const tall = mod(scene, 22) < 11;
+    paintPine(pen, scene - originX, base, light, horizonY, tall);
   }
 }
 
@@ -155,20 +240,27 @@ const MEADOW_LIT = [156, 184, 78];
 const CINDER = [92, 36, 32];
 const CINDER_DARK = [36, 24, 26];
 
-function paintFoothills(pen, base) {
-  for (let x = 12; x < 1268; x += 1) {
-    const h = 3 + (x % 4);
+function paintFoothills(pen, base, originX) {
+  // The meadow is the ground band under the trees. The same modulo, on
+  // scene x, so a tuft on the left edge of the picture is the neighbor of
+  // the tuft just outside it. The cinder stays on the high pair only.
+  const scene0 = originX;
+  const scene1 = originX + pen.width;
+  for (let scene = scene0; scene < scene1; scene += 1) {
+    const x = scene - originX;
+    const h = 3 + mod(scene, 4);
     for (let i = 0; i < h; i += 1) {
-      if ((x + i * 3) % 6 === 0) continue;
-      pen.put(x, base - i, x % 5 === 0 ? MEADOW_LIT : MEADOW);
+      if (mod(scene + i * 3, 6) === 0) continue;
+      pen.put(x, base - i, mod(scene, 5) === 0 ? MEADOW_LIT : MEADOW);
     }
   }
   for (const peak of PEAK_PLAN) {
     if (peak.forest) continue;
+    const cx = peak.x - originX;
     for (let dx = -36; dx <= 36; dx += 1) {
       const y = base - 6 - (Math.abs(dx) % 4);
-      pen.put(peak.x + dx, y, Math.abs(dx) % 3 === 0 ? CINDER : CINDER_DARK);
-      pen.put(peak.x + dx, y - 1, CINDER_DARK);
+      pen.put(cx + dx, y, Math.abs(dx) % 3 === 0 ? CINDER : CINDER_DARK);
+      pen.put(cx + dx, y - 1, CINDER_DARK);
     }
   }
 }
@@ -191,13 +283,13 @@ function paintAspen(pen, cx, cy, r) {
   }
 }
 
-function paintAspenGroves(pen, base) {
+function paintAspenGroves(pen, base, originX) {
   const humphreys = PEAK_PLAN.find((peak) => peak.id === "humphreys");
   const agassiz = PEAK_PLAN.find((peak) => peak.id === "agassiz");
   const elden = PEAK_PLAN.find((peak) => peak.id === "elden");
-  paintAspen(pen, humphreys.x - 78, base - 46, 8);
-  paintAspen(pen, agassiz.x + 62, base - 40, 7);
-  paintAspen(pen, elden.x - 62, base - 36, 6);
+  paintAspen(pen, humphreys.x - 78 - originX, base - 46, 8);
+  paintAspen(pen, agassiz.x + 62 - originX, base - 40, 7);
+  paintAspen(pen, elden.x - 62 - originX, base - 36, 6);
 }
 
 // Elden Lookout is a dirt path of switchbacks, not a road and not a mark.
@@ -206,14 +298,15 @@ function paintAspenGroves(pen, base) {
 const DIRT = [168, 124, 78];
 const DIRT_DARK = [112, 78, 48];
 
-function paintEldenTrail(pen, base) {
+function paintEldenTrail(pen, base, originX) {
   const elden = PEAK_PLAN.find((peak) => peak.id === "elden");
   const peakY = base - elden.height;
+  const x = elden.x - originX;
   const legs = [
-    [elden.x - 46, base - 8, elden.x + 30, base - 24],
-    [elden.x + 30, base - 24, elden.x - 22, base - 40],
-    [elden.x - 22, base - 40, elden.x + 14, base - 56],
-    [elden.x + 14, base - 56, elden.x, peakY + 4],
+    [x - 46, base - 8, x + 30, base - 24],
+    [x + 30, base - 24, x - 22, base - 40],
+    [x - 22, base - 40, x + 14, base - 56],
+    [x + 14, base - 56, x, peakY + 4],
   ];
   for (const [x0, y0, x1, y1] of legs) {
     const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
@@ -229,14 +322,15 @@ function paintEldenTrail(pen, base) {
 
 // Three specks on that path after dark. A body is two dark pixels. The
 // lamp is one amber pixel above them. No number, no vest, no word.
-function paintRunners(pen, base, light) {
+function paintRunners(pen, base, light, originX) {
   const night = Math.min(1, Math.max(light.stars || 0, light.windowLight || 0));
   if (night < 0.45) return;
   const elden = PEAK_PLAN.find((peak) => peak.id === "elden");
+  const x = elden.x - originX;
   const spots = [
-    [elden.x - 8, base - 18],
-    [elden.x + 6, base - 34],
-    [elden.x - 2, base - 50],
+    [x - 8, base - 18],
+    [x + 6, base - 34],
+    [x - 2, base - 50],
   ];
   const body = [22, 16, 18];
   for (const [x, y] of spots) {
@@ -251,56 +345,98 @@ function paintRunners(pen, base, light) {
 // they are out. Flagstaff's sky is dark enough in the daytime that a
 // faint band should still be there at noon. Bright stars stay off pure
 // white so they are not counted as snow.
-function paintMilkyWay(pen, light, horizonY) {
+function paintMilkyWay(pen, light, horizonY, originX) {
   const night = Math.min(1, Math.max(light.stars || 0, (light.windowLight || 0) * 0.6));
   const boost = 14 + Math.round(night * 30);
+  // horizonY on the wide backdrop is the picture's horizon plus the extra
+  // sky rows. The band is measured on the picture, or a tall phone would
+  // slide the stars up into that extra sky.
+  const top = horizonY - HORIZON_Y;
   for (let i = 0; i < 1600; i += 1) {
     if ((i + Math.floor(i / 180)) % 4 !== 0) continue;
     const x = 60 + ((i * 41) % 1160);
     const y = 16 + (i % 7) + Math.floor((i % 180) / 3);
-    if (y > horizonY * 0.48) continue;
-    pen.put(x, y, [0x14 + boost, 0x22 + Math.round(boost * 0.55), 0x40 + boost]);
+    if (y > HORIZON_Y * 0.48) continue;
+    pen.put(x - originX, top + y, [0x14 + boost, 0x22 + Math.round(boost * 0.55), 0x40 + boost]);
   }
   const rand = rng(19);
   const n = 52 + Math.round(night * 36);
   for (let i = 0; i < n; i += 1) {
-    const x = Math.floor(rand() * 1280);
-    const y = Math.floor(rand() * horizonY * 0.5);
+    let x = Math.floor(rand() * PICTURE_W);
+    const y = Math.floor(rand() * HORIZON_Y * 0.5);
+    // A star on the edge column is copied across the whole margin and
+    // becomes a bright streak. One pixel in keeps that column sky.
+    if (x === 0) x = 1;
+    if (x === PICTURE_W - 1) x = PICTURE_W - 2;
     const bright = rand() > 0.62;
     const c = bright
       ? [255, 252, 236]
       : [170 + Math.round(night * 50), 176 + Math.round(night * 40), 200];
-    pen.put(x, y, c);
+    pen.put(x - originX, top + y, c);
   }
 }
 
-function paintTownLights(pen, base, light) {
+function paintOneLight(pen, scene, base, originX) {
+  const x = scene - originX;
+  const y = base - 16 - mod(scene, 6);
+  pen.put(x, y, NEON);
+  pen.put(x + 1, y, NEON_HOT);
+  pen.put(x, y + 1, NEON);
+}
+
+function paintTownLights(pen, base, light, originX) {
   const night = Math.min(1, Math.max(light.stars || 0, light.windowLight || 0));
   if (night < 0.45) return;
-  for (const x of TOWN_LIGHTS) {
-    const y = base - 16 - (x % 6);
-    pen.put(x, y, NEON);
-    pen.put(x + 1, y, NEON_HOT);
-    pen.put(x, y + 1, NEON);
+  for (const scene of TOWN_LIGHTS) paintOneLight(pen, scene, base, originX);
+  // The listed dots stay put. The same 90px step continues past both
+  // ends so the row does not stop at the picture. Dots inside the
+  // original run are skipped, or a second lamp would land on the town.
+  const scene0 = originX;
+  const scene1 = originX + pen.width;
+  const step = 90;
+  const first = TOWN_LIGHTS[0];
+  const last = TOWN_LIGHTS[TOWN_LIGHTS.length - 1];
+  for (let scene = first - step; scene > scene0 - 4; scene -= step) {
+    if (scene > 40 && scene < last) continue;
+    paintOneLight(pen, scene, base, originX);
+  }
+  for (let scene = last + step; scene < scene1 + 4; scene += step) {
+    if (scene > first && scene < 1240) continue;
+    paintOneLight(pen, scene, base, originX);
   }
 }
 
-export function drawSkyline(pen, horizonY, light) {
+// originX is the scene x at pen x = 0. The picture passes 0. The wide
+// backdrop passes a negative origin so the columns past the picture
+// continue the same pines and the same meadow. The peaks are not tiled.
+function paintHorizon(pen, horizonY, light, originX) {
   const base = horizonY - 1;
-  paintMilkyWay(pen, light, horizonY);
+  // Taller than a ponderosa, so a crown that crosses into the margin is
+  // painted on sky and not on a copied pine pixel.
+  prefillMarginSky(pen, horizonY, light, originX, 56);
+  paintMilkyWay(pen, light, horizonY, originX);
   // Elden first, then the high pair, so the cluster sits in front of the
   // shoulder where they would overlap. The trees come last and cover the
   // feet of every slope. The lookout is painted after the trees so the
   // canopy cannot eat the cabin.
   const elden = PEAK_PLAN.find((peak) => peak.id === "elden");
   const highs = PEAK_PLAN.filter((peak) => peak.id !== "elden");
-  paintPeak(pen, elden, base, light, horizonY);
-  for (const peak of highs) paintPeak(pen, peak, base, light, horizonY);
-  paintAspenGroves(pen, base);
-  paintFoothills(pen, base);
-  paintPonderosaBand(pen, base, light, horizonY);
-  paintEldenTrail(pen, base);
-  if (elden.lookout) paintLookout(pen, elden.x, base - elden.height, light, horizonY);
-  paintRunners(pen, base, light);
-  paintTownLights(pen, base, light);
+  const place = (peak) => ({ ...peak, x: peak.x - originX });
+  paintPeak(pen, place(elden), base, light, horizonY);
+  for (const peak of highs) paintPeak(pen, place(peak), base, light, horizonY);
+  paintAspenGroves(pen, base, originX);
+  paintFoothills(pen, base, originX);
+  paintPonderosaBand(pen, base, light, horizonY, originX);
+  paintEldenTrail(pen, base, originX);
+  if (elden.lookout) paintLookout(pen, elden.x - originX, base - elden.height, light, horizonY);
+  paintRunners(pen, base, light, originX);
+  paintTownLights(pen, base, light, originX);
+}
+
+export function drawSkyline(pen, horizonY, light) {
+  paintHorizon(pen, horizonY, light, 0);
+}
+
+export function extendHorizon(pen, horizonY, light, originX) {
+  paintHorizon(pen, horizonY, light, originX);
 }

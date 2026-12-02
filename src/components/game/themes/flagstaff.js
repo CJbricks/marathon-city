@@ -25,7 +25,7 @@
 import { labelsFor } from "../../../lib/landmarkNames.js";
 import { hex, mix, mul, pick, rng } from "../pixelPen";
 import { STORY, project } from "../sceneLayout";
-import { drawSkyline } from "./flagstaffSkyline";
+import { drawSkyline, extendHorizon } from "./flagstaffSkyline";
 
 const SANDSTONE = hex("#c45c3a");
 const SANDSTONE_DEEP = hex("#8e3e28");
@@ -723,6 +723,10 @@ export const flagstaffTheme = {
   crosswalk: "#f3ead8",
   skirt: ["#b89a78", "#5a4638"],
   drawHorizon: drawSkyline,
+  // Continues the pines and the meadow into the columns past the 1280
+  // picture. A wide window used to repeat one edge pixel there, and the
+  // tree line stopped. The peaks stay on their columns.
+  extendHorizon,
   drawBuilding,
   drawLandmark,
   drawPark,

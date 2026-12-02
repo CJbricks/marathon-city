@@ -9,7 +9,7 @@
 
 import { describe, expect, it } from "vitest";
 import { lightingAtMinutes } from "../../../lib/lighting";
-import { HORIZON_Y, SCENE_W, listProps, paintBackdropPixels, paintPropPixels } from "../pixelScene";
+import { HORIZON_Y, SCENE_W, listProps, paintBackdropPixels, paintExtendedBackdropPixels, paintPropPixels } from "../pixelScene";
 import { themeFor } from "./index";
 import { SKYLINE_PLAN } from "./tokyoSkyline";
 
@@ -164,6 +164,59 @@ describe("Tokyo skyline", () => {
     const hits = vermilionPixels(tokyo);
     const top = hits.reduce((best, hit) => (hit.y < best.y ? hit : best));
     expect(Math.abs(top.x - pagoda.x)).toBeLessThan(40);
+    const wide = paintExtendedBackdropPixels(light, 30, 10, 240, 320, "Tokyo");
+    const px = (x, y) => {
+      const i = (y * wide.width + x) * 4;
+      return [wide.data[i], wide.data[i + 1], wide.data[i + 2]];
+    };
+    // The disc stays one circle, on the same picture pixel.
+    expect(px(wide.left + 168, wide.top + 78)).toEqual([0xd9, 0x3a, 0x33]);
+    const pink = (rgb) => {
+      const [r, g, b] = rgb;
+      return r > 190 && b > g + 8 && r > b && g > 120;
+    };
+    const y0 = wide.top + HORIZON_Y - 20;
+    let leftPink = 0;
+    for (let y = y0; y < wide.top + HORIZON_Y; y += 1) {
+      for (let x = 4; x < wide.left - 4; x += 1) if (pink(px(x, y))) leftPink += 1;
+    }
+    let rightPink = 0;
+    const right0 = wide.left + SCENE_W;
+    for (let y = y0; y < wide.top + HORIZON_Y; y += 1) {
+      for (let x = right0 + 4; x < wide.width - 4; x += 1) if (pink(px(x, y))) rightPink += 1;
+    }
+    expect(leftPink).toBeGreaterThan(20);
+    expect(rightPink).toBeGreaterThan(20);
+    // A wall, not sky and not a blossom. The far houses have to reach
+    // the margin, or the blossoms would be floating on an empty horizon.
+    const wall = (rgb) => {
+      const [r, g, b] = rgb;
+      if (pink(rgb)) return false;
+      return r > 140 && r < 230 && g > 100 && g < 210 && b < r - 8 && b > 80;
+    };
+    let leftWall = 0;
+    let rightWall = 0;
+    for (let y = y0; y < wide.top + HORIZON_Y; y += 1) {
+      for (let x = 4; x < wide.left - 4; x += 2) if (wall(px(x, y))) leftWall += 1;
+      for (let x = right0 + 4; x < wide.width - 4; x += 2) if (wall(px(x, y))) rightWall += 1;
+    }
+    expect(leftWall).toBeGreaterThan(30);
+    expect(rightWall).toBeGreaterThan(30);
+    // Vermilion in a margin would be a second gate or a second pagoda.
+    // Pink fails that test: its blue sits above its green. Hazed
+    // vermilion keeps green level with blue.
+    let marginRed = 0;
+    for (let y = wide.top + 80; y < wide.top + HORIZON_Y; y += 2) {
+      for (const x of [0, right0]) {
+        const end = x === 0 ? wide.left : wide.width;
+        for (let col = x; col < end; col += 2) {
+          const [r, g, b] = px(col, y);
+          if (vermilion(r, g, b) && g + 4 >= b) marginRed += 1;
+        }
+      }
+    }
+    expect(marginRed).toBe(0);
+    expect(themeFor("Tokyo").extendHorizon.length).toBe(4);
   });
 });
 
