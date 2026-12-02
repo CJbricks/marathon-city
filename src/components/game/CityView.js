@@ -68,7 +68,7 @@ import {
 } from "./rotation";
 import { MAP_TILES } from "./sceneLayout";
 import { themeFor } from "./themes";
-import { CITY_BOUNDS, clampCityPan, gridPlacement, placeZoom, stepZoom } from "./gridFit";
+import { CITY_BOUNDS, bostonOpening, clampCityPan, gridPlacement, placeZoom, stepZoom } from "./gridFit";
 import { drawFlyover } from "./planeBanner";
 import { CONFETTI, drawCrane, drawParade, drawPopulation, drawTransitMarks, drawTransitMovers } from "./overlaySprites";
 import {
@@ -362,7 +362,16 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
       // is not left behind when that scale jumps: placeZoom keeps the
       // focal pixel under the fingers, and clampCityPan runs after every
       // zoom and every drag.
-      let placed = gridPlacement(application.screen.width, application.screen.height);
+      // Boston opens on the diamond, not on the whole picture. The shared
+      // contain-fit left that city small in a field of sand. The backdrop
+      // gets the same frame so the shore stays above the roofs.
+      const frameFor = () => {
+        const w = application.screen.width;
+        const h = application.screen.height;
+        if (stateRef.current.theme === "Boston") return bostonOpening(w, h);
+        return gridPlacement(w, h);
+      };
+      let placed = frameFor();
       let zoom = placed.scale;
       let panX = placed.x;
       let panY = placed.y;
@@ -384,8 +393,9 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         host.dataset.gridX = String(panX);
         host.dataset.gridY = String(panY);
       };
+      let cameraTheme = stateRef.current.theme;
       const fit = () => {
-        placed = gridPlacement(application.screen.width, application.screen.height);
+        placed = frameFor();
         applyPlace(backdrop);
         zoom = placed.scale;
         panX = placed.x;
@@ -540,6 +550,10 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         world.alpha = fadeStart ? 0.35 + 0.65 * fadeT : 1;
         host.dataset.quarter = String(viewQuarter);
         const light = viewClock();
+        if (themeName !== cameraTheme) {
+          cameraTheme = themeName;
+          fit();
+        }
         const themeObj = themeFor(themeName);
         const skyTop = themeSkyStop(light, themeObj, 0);
         const [r, g, b] = skyTop;

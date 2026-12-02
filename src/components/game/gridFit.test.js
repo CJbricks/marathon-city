@@ -11,6 +11,7 @@ import {
   GRID_RIGHT,
   GRID_TOP,
   MIN_VISIBLE_FRACTION,
+  bostonOpening,
   clampCityPan,
   gridPlacement,
   placeZoom,
@@ -28,6 +29,37 @@ function diamond(screenW, screenH) {
     bottom: place.y + SCENE_H * place.scale,
   };
 }
+
+describe("bostonOpening", () => {
+  it("fills a phone with the diamond and keeps the shore above it", () => {
+    const phone = bostonOpening(390, 844);
+    const contain = gridPlacement(390, 844);
+    expect(phone.scale).toBeGreaterThan(contain.scale);
+    const left = phone.x + GRID_LEFT * phone.scale;
+    const right = phone.x + GRID_RIGHT * phone.scale;
+    const top = phone.y + GRID_TOP * phone.scale;
+    const bottom = phone.y + GRID_BOTTOM * phone.scale;
+    expect(left).toBeGreaterThan(-1);
+    expect(right).toBeLessThan(391);
+    expect(right - left).toBeGreaterThan(390 * 0.85);
+    expect(844 - bottom).toBeGreaterThan(40);
+    expect(844 - bottom).toBeLessThan(120);
+    const horizon = phone.y + 336 * phone.scale;
+    expect(horizon).toBeLessThan(top);
+  });
+
+  it("keeps the whole diamond on a desktop window", () => {
+    const desk = bostonOpening(1440, 900);
+    const left = desk.x + GRID_LEFT * desk.scale;
+    const right = desk.x + GRID_RIGHT * desk.scale;
+    const top = desk.y + GRID_TOP * desk.scale;
+    const bottom = desk.y + GRID_BOTTOM * desk.scale;
+    expect(left).toBeGreaterThan(0);
+    expect(right).toBeLessThan(1440);
+    expect(top).toBeGreaterThan(0);
+    expect(bottom).toBeLessThan(900);
+  });
+});
 
 describe("gridPlacement", () => {
   it("fits the whole diamond inside a phone width, centered, with margin", () => {

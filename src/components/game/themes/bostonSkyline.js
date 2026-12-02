@@ -2,30 +2,26 @@
 //
 // Denver's horizon is a long snowy ridge. Tokyo's is a faded row of
 // temples. Flagstaff's is a volcanic pair. This is none of those. Boston
-// looks across the Charles at fall trees, a low colonial town, and white
-// steeples, with a soft harbor along the shore.
+// looks across the Charles at a low brick shore, fall trees, and colonial
+// church steeples.
 //
 // The painter uses picture pixels, not project() and not pen.box(). A lot
 // moves when the view turns, and at 90° and 270° an ordinary building
-// sprite is mirrored. The river and the steeples must not do either. The
-// backdrop is pinned: drawSkyline does not take a view quarter, and
-// extendHorizon does not either. Turning the city leaves the shore where
-// it was.
+// sprite is mirrored. The river and the steeples must not do either.
+// drawSkyline and extendHorizon do not take a view quarter. Turning the
+// city leaves the shore where it was.
 //
-// The picture is 1280 wide. A wide window is wider than that, and the
-// extra columns used to repeat one edge pixel, so the river stopped and
-// the sides were a flat strip. The shore is one tile, repeated. The same
-// formula fills the picture and the columns past its edges, so a phone
-// and a desktop meet the river at both sides of the viewport.
+// The picture is 1280 wide. A wide window is wider than that. The extra
+// columns used to repeat one edge pixel, so the river stopped. The shore
+// is one 640px tile, repeated. The ripple's period divides 640, and the
+// negative side uses a positive modulo, so the water does not change
+// shade where a tile starts. A formula based on 9 and 11 did not divide
+// the tile, and the seam showed up as a darker block.
 //
-// The shore is lifted above the ground line. The city's back roofs used
-// to cover a band that sat on the horizon, and on a phone that band was
-// only a few pixels of sky. The spires and the river now sit in the sky
-// above those roofs. The prairie under the diamond stays dry. A blue fill
-// there is the lake that tore when the city zoomed.
-//
-// Nothing here is a word, a team mark, a race banner, or a gold dome.
-// The steeples are plain colonial spires. The lamps come on only at night.
+// The steeples are churches on that shore: a brick tower, a belfry, then
+// a short spire. They are not even white needles standing in the water.
+// The trees are canopies, not one-pixel dots. Nothing here is a word, a
+// team mark, a race banner, or a gold dome. The lamps come on only at night.
 
 import { rng } from "../pixelPen";
 
@@ -34,42 +30,65 @@ const BRICK_DARK = [110, 56, 54];
 const IVORY = [232, 224, 204];
 const IVORY_SHADE = [196, 186, 164];
 const NAVY = [37, 44, 69];
-const RIVER = [72, 114, 146];
-const RIVER_DARK = [48, 82, 112];
-const HARBOR = [156, 172, 180];
-const HARBOR_DEEP = [118, 140, 154];
-const GRANITE = [176, 172, 164];
+const RIVER = [78, 122, 152];
+const RIVER_DARK = [62, 104, 136];
+const RIVER_LIT = [102, 146, 174];
+const WINE = [101, 38, 49];
+const ORANGE = [201, 120, 48];
+const GOLD = [230, 196, 92];
+const TRUNK = [92, 58, 36];
+const ROOF = [92, 48, 44];
 const LAMP = [255, 196, 120];
 const LAMP_HOT = [255, 220, 170];
 
-const MAPLE = [
-  [176, 64, 48],
-  [196, 112, 48],
-  [210, 164, 64],
-  [55, 79, 47],
+const LEAVES = [WINE, BRICK, ORANGE, GOLD, BRICK_DARK];
+
+// One repeat of the shore. 1280 is two tiles. The ripple period below
+// divides this, which is what keeps the water continuous at the join.
+export const HORIZON_TILE = 640;
+const RIPPLE = 16;
+
+// How far the church feet sit above the ground line. Small on purpose.
+// A tall lift put the spires in the middle of the sky and left a field
+// of sand between the shore and the city.
+export const SHORE_LIFT = 58;
+
+// The river, in pixels above the ground line. It starts just below the
+// church feet, so the towers stand on the far bank and the water is in
+// front of them. It stays in the sky picture.
+export const RIVER_BAND = { top: 54, bottom: 18 };
+
+export const LAMP_ABOVE_BASE = 66;
+
+// Irregular x, and heights that are not the same. oldNorth is the tall
+// one, and it is still a church, not a monument. A second copy of each
+// sits one tile over.
+export const TILE_STEEPLES = [
+  { id: "oldNorth", x: 70, height: 88, half: 11 },
+  { id: "parkStreet", x: 280, height: 64, half: 9 },
+  { id: "kingsChapel", x: 560, height: 48, half: 8 },
 ];
 
-// One repeat of the shore. 1280 is two tiles, so the picture meets itself
-// at the seam. Wider screens keep counting tiles in both directions.
-export const HORIZON_TILE = 640;
+// Low brick blocks the steeples stand on. Varied widths, not a wall.
+const TILE_BLOCKS = [
+  { x: 28, w: 54, h: 16 },
+  { x: 86, w: 40, h: 22 },
+  { x: 168, w: 70, h: 14 },
+  { x: 250, w: 36, h: 18 },
+  { x: 308, w: 48, h: 20 },
+  { x: 390, w: 62, h: 15 },
+  { x: 470, w: 34, h: 19 },
+  { x: 512, w: 58, h: 24 },
+  { x: 590, w: 40, h: 13 },
+];
 
-// Pixels between the ground line and the feet of the steeples. The lift
-// is what puts the river above the back roofs instead of behind them.
-export const SHORE_LIFT = 48;
-
-// Pixels above the ground line. The band stays in the sky picture.
-export const RIVER_BAND = { top: 118, bottom: 42 };
-
-// Where the gas lamps sit, in pixels above the ground line. Above the
-// river, so a roof does not hide them, and off at noon.
-export const LAMP_ABOVE_BASE = 128;
-
-// Positions inside one tile. oldNorth is the tall one. The picture shows
-// each of these twice, once per tile.
-export const TILE_STEEPLES = [
-  { id: "parkStreet", x: 80, height: 180, half: 7 },
-  { id: "oldNorth", x: 270, height: 240, half: 6 },
-  { id: "kingsChapel", x: 500, height: 150, half: 8 },
+// Clusters, not a dotted line. Each one stays inside the tile so the
+// repeat does not slice a canopy in half.
+const TILE_GROVES = [
+  { x: 48, spread: 36, n: 4, r: 22 },
+  { x: 210, spread: 28, n: 3, r: 18 },
+  { x: 360, spread: 40, n: 5, r: 26 },
+  { x: 560, spread: 30, n: 3, r: 20 },
 ];
 
 export function steeplesIn(width) {
@@ -86,58 +105,86 @@ export function steeplesIn(width) {
 export const STEEPLE_PLAN = steeplesIn(1280);
 
 export const LAMP_XS = [];
-for (let x = 48; x < 1280; x += 160) LAMP_XS.push(x);
+for (let x = 36; x < 1280; x += 210) LAMP_XS.push(x);
 
 function mod(n, m) {
   return ((n % m) + m) % m;
 }
 
-function paintMaple(pen, cx, cy, r, seed) {
-  const rand = rng(seed);
-  for (let dy = -r; dy <= r; dy += 1) {
-    for (let dx = -r; dx <= r; dx += 1) {
-      if (dx * dx + dy * dy > r * r) continue;
-      if ((dx + dy + r) % 3 === 0) continue;
-      const leaf = MAPLE[Math.abs(dx * 2 + dy + Math.floor(rand() * 2)) % MAPLE.length];
+function paintCanopy(pen, cx, cy, r, seed) {
+  const rand = rng(seed >>> 0);
+  const trunkH = Math.max(8, Math.round(r * 0.7));
+  for (let i = 0; i < trunkH; i += 1) {
+    pen.put(cx, cy + i, TRUNK);
+    if (i < 4) pen.put(cx + 1, cy + i, [70, 42, 28]);
+  }
+  for (let dy = -r; dy <= Math.round(r * 0.35); dy += 1) {
+    const span = Math.round(Math.sqrt(Math.max(0, r * r - dy * dy * 1.3)));
+    for (let dx = -span; dx <= span; dx += 1) {
+      if ((dx + dy + seed) % 5 === 0) continue;
+      const leaf = LEAVES[Math.abs(dx * 3 + dy + Math.floor(rand() * 2)) % LEAVES.length];
       pen.put(cx + dx, cy + dy, leaf);
     }
   }
-  const trunk = [90, 58, 40];
-  for (let i = 0; i < Math.max(3, Math.round(r * 0.7)); i += 1) pen.put(cx, cy + i, trunk);
 }
 
+function paintBlock(pen, x, block, foot) {
+  const top = foot - block.h;
+  for (let y = top; y <= foot + 4; y += 1) {
+    for (let dx = 0; dx < block.w; dx += 1) {
+      const roof = y < top + 4;
+      const edge = dx < 2 || dx > block.w - 3;
+      pen.put(x + dx, y, roof ? ROOF : edge ? BRICK_DARK : BRICK);
+    }
+  }
+}
+
+// A church: square brick tower, a belfry with openings, then the spire.
+// The spire is the short top. The tower is what you see.
 function paintSteeple(pen, x, steeple, foot) {
-  const tip = foot - steeple.height;
-  const skirt = steeple.half + 14;
-  const skirtTop = foot - 18;
-  for (let y = skirtTop; y <= foot; y += 1) {
-    for (let dx = -skirt; dx <= skirt; dx += 1) {
-      if ((dx + y) % 5 === 0) continue;
-      pen.put(x + dx, y, (dx + y) % 2 === 0 ? BRICK : BRICK_DARK);
+  const half = steeple.half;
+  const towerH = Math.round(steeple.height * 0.46);
+  const belfryH = Math.max(8, Math.round(steeple.height * 0.22));
+  const spireH = Math.max(10, steeple.height - towerH - belfryH);
+  const towerTop = foot - towerH;
+  for (let y = towerTop; y <= foot; y += 1) {
+    for (let dx = -half; dx <= half; dx += 1) {
+      const edge = Math.abs(dx) >= half - 1;
+      pen.put(x + dx, y, edge ? BRICK_DARK : BRICK);
     }
   }
-  const towerTop = tip + 28;
-  for (let y = towerTop; y < skirtTop; y += 1) {
-    for (let dx = -steeple.half; dx <= steeple.half; dx += 1) {
-      const edge = Math.abs(dx) >= steeple.half - 1;
-      pen.put(x + dx, y, edge ? IVORY_SHADE : IVORY);
+  const bh = Math.max(4, half - 2);
+  const belfryTop = towerTop - belfryH;
+  for (let y = belfryTop; y < towerTop; y += 1) {
+    for (let dx = -bh; dx <= bh; dx += 1) {
+      const open = Math.abs(dx) <= 1 && y > belfryTop + 2 && y < towerTop - 2;
+      pen.put(x + dx, y, open ? NAVY : IVORY);
     }
   }
-  // Two dark openings. Holes in the tower, not the lanterns on the close
-  // landmark, and not a word.
-  const belfry = towerTop + 12;
-  pen.put(x - 2, belfry, NAVY);
-  pen.put(x - 2, belfry + 1, NAVY);
-  pen.put(x + 2, belfry, NAVY);
-  pen.put(x + 2, belfry + 1, NAVY);
-  for (let i = 0; i < 28; i += 1) {
-    const w = Math.max(0, steeple.half - Math.floor((i * (steeple.half + 1)) / 28));
-    for (let dx = -w; dx <= w; dx += 1) pen.put(x + dx, towerTop - i, dx > 0 ? IVORY_SHADE : IVORY);
+  for (let i = 0; i < spireH; i += 1) {
+    const w = Math.max(0, Math.round(bh * (1 - i / spireH)));
+    for (let dx = -w; dx <= w; dx += 1) pen.put(x + dx, belfryTop - i, dx > 0 ? IVORY_SHADE : IVORY);
   }
+}
+
+function riverAt(scene, y) {
+  const ripple = mod(scene * 3 + y * 5, RIPPLE);
+  let color = RIVER;
+  if (ripple < 3) color = RIVER_DARK;
+  else if (ripple > 12) color = RIVER_LIT;
+  // A harbor swell. Sine is 0 at both ends of the tile, so the join
+  // is the same blue as the next tile's start.
+  const phase = mod(scene, HORIZON_TILE) / HORIZON_TILE;
+  const swell = Math.sin(phase * Math.PI);
+  if (swell > 0.2) {
+    const t = (swell - 0.2) * 0.35;
+    color = color.map((v, i) => Math.round(v + ([150, 176, 186][i] - v) * t));
+  }
+  return color;
 }
 
 // originX is the scene x at pen x = 0. The picture passes 0. The wide
-// backdrop passes a negative origin so the columns left of the picture
+// backdrop passes a negative origin so the columns past the picture
 // continue the same tiles.
 export function paintHorizon(pen, horizonY, light, originX = 0) {
   const base = horizonY - 1;
@@ -145,75 +192,44 @@ export function paintHorizon(pen, horizonY, light, originX = 0) {
   const width = pen.width;
   const scene0 = originX;
   const scene1 = originX + width;
-
   const y0 = base - RIVER_BAND.top;
   const y1 = base - RIVER_BAND.bottom;
-  for (let y = y0; y <= y1; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const scene = scene0 + x;
-      const wave = (scene + y * 3) % 9 === 0;
-      if ((scene + y) % 11 === 0) continue;
-      pen.put(x, y, wave ? RIVER_DARK : RIVER);
-    }
-  }
 
-  // A harbor bulge in each tile, faded out before the tile edge so the
-  // next tile's river meets it. A harbor only on the right of the 1280
-  // picture is what left a cut-off shore on a wide window.
-  for (let x = 0; x < width; x += 1) {
-    const phase = mod(scene0 + x, HORIZON_TILE);
-    const dist = Math.abs(phase - 470);
-    if (dist > 120) continue;
-    const extra = Math.round((1 - dist / 120) * 16);
-    for (let dy = 1; dy <= extra; dy += 1) {
-      if ((phase + dy) % 3 === 0) continue;
-      pen.put(x, y1 + dy, dy > extra - 5 ? HARBOR_DEEP : HARBOR);
-    }
-  }
-
-  const firstTile = Math.floor((scene0 - 40) / HORIZON_TILE);
-  const lastTile = Math.floor((scene1 + 40) / HORIZON_TILE);
+  const firstTile = Math.floor((scene0 - 80) / HORIZON_TILE);
+  const lastTile = Math.floor((scene1 + 80) / HORIZON_TILE);
   for (let tile = firstTile; tile <= lastTile; tile += 1) {
+    const origin = tile * HORIZON_TILE;
+    for (const block of TILE_BLOCKS) paintBlock(pen, origin + block.x - originX, block, foot);
     for (const steeple of TILE_STEEPLES) {
-      const scene = tile * HORIZON_TILE + steeple.x;
-      paintSteeple(pen, scene - originX, steeple, foot);
+      paintSteeple(pen, origin + steeple.x - originX, steeple, foot - 8);
     }
-    const deckScene = tile * HORIZON_TILE + 300;
-    const deck = deckScene - originX;
-    const deckY = y1 - 4;
-    for (let dx = 0; dx < 120; dx += 1) {
-      pen.put(deck + dx, deckY, GRANITE);
-      pen.put(deck + dx, deckY + 1, [140, 136, 128]);
-    }
-    for (let i = 0; i < 8; i += 1) {
-      pen.put(deck + 16, deckY + i, GRANITE);
-      pen.put(deck + 96, deckY + i, GRANITE);
+    for (const grove of TILE_GROVES) {
+      for (let i = 0; i < grove.n; i += 1) {
+        const ox = Math.round(((i - (grove.n - 1) / 2) * grove.spread) / grove.n);
+        const scene = origin + grove.x + ox;
+        const r = grove.r - (i % 2) * 4;
+        paintCanopy(pen, scene - originX, foot - 6, r, scene * 17 + i);
+        paintCanopy(pen, scene - originX + 8, y1 + 10, Math.max(12, r - 6), scene * 9 + 3);
+      }
     }
   }
 
-  // Trees use the scene x as the seed, so a tile past the edge grows the
-  // same maple the picture would have grown there.
-  const tree0 = Math.floor((scene0 - 16) / 24) * 24;
-  for (let scene = tree0; scene < scene1 + 16; scene += 24) {
-    const tall = mod(scene, 48) < 24;
-    const penX = scene - originX;
-    paintMaple(pen, penX, y0 - (tall ? 10 : 4), tall ? 9 : 6, scene * 3 + 1);
-    paintMaple(pen, penX + 12, y1 + (tall ? 8 : 14), tall ? 8 : 6, scene * 5 + 9);
+  for (let y = y0; y <= y1; y += 1) {
+    for (let x = 0; x < width; x += 1) pen.put(x, y, riverAt(scene0 + x, y));
   }
 
   const night = Math.min(1, Math.max(light.stars || 0, light.windowLight || 0));
   if (night >= 0.45) {
     const lampY = base - LAMP_ABOVE_BASE;
-    const first = Math.floor((scene0 - 48) / 160) * 160 + 48;
-    for (let scene = first; scene < scene1 + 4; scene += 160) {
+    const first = Math.floor((scene0 - 36) / 210) * 210 + 36;
+    for (let scene = first; scene < scene1 + 4; scene += 210) {
       const x = scene - originX;
       pen.put(x, lampY, NAVY);
       pen.put(x, lampY - 1, NAVY);
-      pen.put(x, lampY - 2, NAVY);
-      pen.put(x, lampY - 4, LAMP);
-      pen.put(x - 1, lampY - 4, LAMP_HOT);
-      pen.put(x + 1, lampY - 4, LAMP);
-      pen.put(x, lampY - 5, LAMP_HOT);
+      pen.put(x, lampY - 3, LAMP);
+      pen.put(x - 1, lampY - 3, LAMP_HOT);
+      pen.put(x + 1, lampY - 3, LAMP);
+      pen.put(x, lampY - 4, LAMP_HOT);
     }
   }
 }
@@ -222,8 +238,6 @@ export function drawSkyline(pen, horizonY, light) {
   paintHorizon(pen, horizonY, light, 0);
 }
 
-// The wide backdrop calls this with the scene x of the pen's left edge.
-// Negative means columns that sit past the picture, still the same tiles.
 export function extendHorizon(pen, horizonY, light, originX) {
   paintHorizon(pen, horizonY, light, originX);
 }
