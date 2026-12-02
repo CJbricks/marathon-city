@@ -168,4 +168,32 @@ describe("Boston skyline", () => {
     expect(themeFor("Boston").extendHorizon.length).toBe(4);
     expect(themeFor("Denver").extendHorizon).toBeUndefined();
   });
+
+  it("fills the sky above a tall phone, and leaves Denver's sky flat", () => {
+    const bostonWide = paintExtendedBackdropPixels(noon, 600, 0, 20, 20, "Boston");
+    const denverWide = paintExtendedBackdropPixels(noon, 600, 0, 20, 20, "Denver");
+    const high = at(bostonWide.data, 8, 4, bostonWide.width);
+    const low = at(bostonWide.data, 8, 520, bostonWide.width);
+    expect(high[2]).toBeLessThan(low[2]);
+    let clouds = 0;
+    for (let y = 20; y < 160; y += 1) {
+      for (let x = 0; x < bostonWide.width; x += 8) {
+        const rgb = at(bostonWide.data, x, y, bostonWide.width);
+        if (rgb[0] > high[0] + 30 && rgb[1] > high[1] + 20) clouds += 1;
+      }
+    }
+    expect(clouds).toBeGreaterThan(20);
+    const left = at(denverWide.data, 12, 40, denverWide.width);
+    const right = at(denverWide.data, denverWide.width - 12, 40, denverWide.width);
+    expect(left).toEqual(right);
+    const nightWide = paintExtendedBackdropPixels(night, 600, 0, 20, 20, "Boston");
+    let stars = 0;
+    for (let y = 8; y < 80; y += 1) {
+      for (let x = 0; x < nightWide.width; x += 1) {
+        const [r, g, b] = at(nightWide.data, x, y, nightWide.width);
+        if (r > 220 && g > 210 && b > 180) stars += 1;
+      }
+    }
+    expect(stars).toBeGreaterThan(4);
+  });
 });

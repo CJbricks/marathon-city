@@ -24,6 +24,7 @@
 // team mark, a race banner, or a gold dome. The lamps come on only at night.
 
 import { rng } from "../pixelPen";
+import { HORIZON_Y } from "../sceneLayout";
 
 const BRICK = [154, 80, 77];
 const BRICK_DARK = [110, 56, 54];
@@ -167,6 +168,137 @@ function paintSteeple(pen, x, steeple, foot) {
   }
 }
 
+const CLOUD_IVORY = [236, 228, 210];
+const CLOUD_WARM = [214, 176, 164];
+const CLOUD_GOLD = [230, 196, 92];
+const CLOUD_NIGHT = [52, 60, 88];
+
+// A puffy cloud, with holes so it stays a cluster of pixels. cx is a pen x.
+function paintCloud(pen, cx, cy, rx, ry, color) {
+  for (let dy = -ry; dy <= ry; dy += 1) {
+    const span = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry || 1))));
+    for (let dx = -span; dx <= span; dx += 1) pen.put(cx + dx, cy + dy, color);
+  }
+}
+
+// One gull, a V of pixels. Not a mark. Night birds are dim so they are
+// not a second set of stars.
+function paintGull(pen, x, y, night) {
+  const c = night ? [168, 176, 196] : [239, 234, 215];
+  // Long enough that a phone, which shows this picture at about a third,
+  // still reads a bird and not a speck.
+  for (let i = 0; i < 7; i += 1) {
+    const up = Math.floor(i / 2);
+    pen.put(x - i, y - up, c);
+    pen.put(x + i, y - up, c);
+  }
+}
+
+// The rows above the picture are a flat fill. On a tall phone that fill
+// is the whole top half. A gradient from navy (with a little wine) into
+// the fall blue, plus a few cloud banks, is what keeps that half from
+// reading as empty. The picture's own top row is left alone: the tests
+// lock that color, and the shared sky already painted the gradient there.
+function paintSky(pen, horizonY, light, originX) {
+  const pictureTop = Math.max(0, horizonY - HORIZON_Y);
+  const nightT = Math.min(1, Math.max(light.stars || 0, (light.windowLight || 0) * 0.6));
+  const width = pen.width;
+  if (pictureTop > 8) {
+    const top = nightT > 0.4 ? [12, 16, 32] : [37, 48, 78];
+    const wine = nightT > 0.4 ? [42, 28, 40] : [92, 58, 72];
+    const low = nightT > 0.4 ? [37, 44, 69] : [126, 158, 190];
+    for (let y = 0; y < pictureTop; y += 1) {
+      const t = y / pictureTop;
+      const lift = t < 0.28 ? t / 0.28 : 1;
+      const base = top.map((v, i) => Math.round(v + (low[i] - v) * t));
+      const color = base.map((v, i) => Math.round(v + (wine[i] - v) * (1 - lift) * 0.45));
+      pen.span(0, width - 1, y, color);
+    }
+  }
+  // Hand placed, not a lattice. A cloud every 220px on the same row
+  // read as a grid of dashes. 1280 is wide enough that a phone shows
+  // about one set.
+  const dayCloud = {
+    ivory: CLOUD_IVORY,
+    warm: CLOUD_WARM,
+    gold: CLOUD_GOLD,
+  };
+  const puff = nightT > 0.4 ? () => CLOUD_NIGHT : (kind) => dayCloud[kind];
+  const layout = [
+    { x: 40, frac: 0.12, rx: 110, ry: 18, kind: "ivory" },
+    { x: 280, frac: 0.28, rx: 70, ry: 12, kind: "warm" },
+    { x: 520, frac: 0.08, rx: 84, ry: 14, kind: "ivory" },
+    { x: 760, frac: 0.4, rx: 130, ry: 20, kind: "warm" },
+    { x: 1040, frac: 0.18, rx: 90, ry: 15, kind: "gold" },
+    { x: 180, frac: 0.55, rx: 96, ry: 16, kind: "ivory" },
+    { x: 620, frac: 0.68, rx: 120, ry: 18, kind: "warm" },
+    { x: 940, frac: 0.5, rx: 64, ry: 11, kind: "gold" },
+    { x: 360, frac: 0.82, rx: 100, ry: 14, kind: "ivory" },
+  ];
+  const scene0 = originX;
+  const scene1 = originX + width;
+  const span = 1280;
+  const first = Math.floor((scene0 - 80) / span);
+  const last = Math.floor((scene1 + 80) / span);
+  for (let tile = first; tile <= last; tile += 1) {
+    for (const cloud of layout) {
+      if (pictureTop < 9) continue;
+      const cy = Math.round(pictureTop * cloud.frac);
+      if (cy < 8 || cy > horizonY - 160) continue;
+      paintCloud(pen, tile * span + cloud.x - originX, cy, cloud.rx, cloud.ry, puff(cloud.kind));
+    }
+  }
+  // Just above the steeples. A desktop window shows this strip and not
+  // the tall letterbox, so the clouds have to live here too.
+  const nearShore = [
+    { x: 140, y: 150, rx: 90, ry: 10, kind: "ivory" },
+    { x: 560, y: 132, rx: 60, ry: 8, kind: "warm" },
+    { x: 960, y: 162, rx: 80, ry: 9, kind: "gold" },
+    { x: 340, y: 172, rx: 48, ry: 7, kind: "ivory" },
+  ];
+  for (let tile = first; tile <= last; tile += 1) {
+    for (const cloud of nearShore) {
+      const cy = pictureTop + cloud.y;
+      if (cy < 8 || cy > horizonY - 150) continue;
+      paintCloud(pen, tile * span + cloud.x - originX, cy, cloud.rx, cloud.ry, puff(cloud.kind));
+    }
+  }
+  const gulls = [
+    [120, 0.18],
+    [640, 0.33],
+    [1040, 0.12],
+    [360, 0.52],
+  ];
+  for (let tile = first; tile <= last; tile += 1) {
+    for (const [gx, frac] of gulls) {
+      const cy = pictureTop > 8 ? Math.round(pictureTop * frac) : 48 + Math.round(frac * 40);
+      if (cy < 10 || cy > horizonY - 170) continue;
+      paintGull(pen, tile * span + gx - originX, cy, nightT > 0.45);
+    }
+  }
+  if (nightT > 0.45) {
+    const moonX = 280 - originX;
+    const moonY = (pictureTop > 8 ? Math.round(pictureTop * 0.2) : 36) + 8;
+    if (moonY > 10 && moonY < horizonY - 180) {
+      for (let dy = -7; dy <= 7; dy += 1) {
+        const span = Math.round(Math.sqrt(Math.max(0, 49 - dy * dy)));
+        for (let dx = -span; dx <= span; dx += 1) {
+          if ((dx + 3) ** 2 + dy * dy < 28) continue;
+          pen.put(moonX + dx, moonY + dy, [236, 232, 214]);
+        }
+      }
+    }
+    for (let y = 6; y < Math.min(horizonY - 170, pictureTop + 140); y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const scene = scene0 + x;
+        const n = Math.abs(scene * 47 + y * 29) % 3200;
+        if (n !== 4 && n !== 11) continue;
+        pen.put(x, y, n === 4 ? [255, 250, 236] : [190, 198, 214]);
+      }
+    }
+  }
+}
+
 function riverAt(scene, y) {
   const ripple = mod(scene * 3 + y * 5, RIPPLE);
   let color = RIVER;
@@ -187,6 +319,7 @@ function riverAt(scene, y) {
 // backdrop passes a negative origin so the columns past the picture
 // continue the same tiles.
 export function paintHorizon(pen, horizonY, light, originX = 0) {
+  paintSky(pen, horizonY, light, originX);
   const base = horizonY - 1;
   const foot = base - SHORE_LIFT;
   const width = pen.width;
