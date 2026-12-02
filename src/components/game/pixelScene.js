@@ -427,6 +427,14 @@ export function paintExtendedBackdropPixels(light, extraTop, extraBottom, extraL
     }
   }
 
+  // Boston's shore is a repeating tile. Copying the edge pixel cut the
+  // river off and left a flat strip on a wide window. This paints the same
+  // tiles into the side columns. It does not see the view quarter, so a
+  // turn still cannot flip the shore. Other cities keep the edge copy.
+  if (typeof theme.extendHorizon === "function") {
+    theme.extendHorizon(pen, HORIZON_Y + top, light, -left);
+  }
+
   // The rows under the picture are prairie. Extending a lake into these
   // rows is what filled the bottom of a tall phone with water, which is
   // why a city does not get a ribbon here either.

@@ -260,6 +260,9 @@ export function PickerScreen({ city = "Denver", onNext, onBack }) {
               onClick={() => setSelected(name)}
             >
               {cardFace(name)}
+              {/* READY is the selected card. OPEN is every other city that
+                  can be picked. Boston uses the same words as the rest.
+                  A selected Denver card says READY too. */}
               <em>{!open ? "SOON" : on ? "READY" : "OPEN"}</em>
             </button>
           );

@@ -795,10 +795,14 @@ describe("Boston landmarks", () => {
     expect(count(row.data, navy)).toBeGreaterThan(8);
     expect(count(block.data, glass)).toBeLessThan(8);
     expect(count(block.data, brick) + count(block.data, white)).toBeGreaterThan(20);
+    expect(count(block.data, navy)).toBeLessThan(count(block.data, brick) + count(block.data, white));
+    const shaft = paintPropPixels(shape("building", "skyscraper", 24), light, "Denver");
     expect(count(civic.data, glass)).toBeLessThan(12);
     expect(count(civic.data, gold)).toBeLessThan(10);
     expect(count(civic.data, white)).toBeGreaterThan(15);
     expect(count(civic.data, brick)).toBeGreaterThan(20);
+    expect(civic.h).toBeLessThan(shaft.h * 0.7);
+    expect(civic.w / civic.h).toBeGreaterThan(0.5);
   });
 
   it("keeps the Common dry and puts water only inside the Garden and the Esplanade", () => {

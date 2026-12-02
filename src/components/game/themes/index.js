@@ -42,7 +42,11 @@
 //                 Boston uses it for the Charles, the steeples, and the
 //                 harbor. That painter does not see the view quarter, so
 //                 the backdrop does not flip when the city turns.
-//                 Omit it and the ridge runs.
+//   extendHorizon optional. (pen, horizonY, light, originX) keeps painting
+//                 that horizon into the columns past the 1280 picture.
+//                 Boston uses it so the river reaches both edges of a wide
+//                 window. Omit it and those columns repeat the edge pixel.
+//                 Omit drawHorizon and the ridge runs.
 //
 // night is true at dusk and night. Denver's landmark painter ignores it.
 // Austin uses it for the tower's orange crown.

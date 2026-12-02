@@ -24,7 +24,7 @@
 import { labelsFor } from "../../../lib/landmarkNames.js";
 import { hex, mix, mul, pick, rng } from "../pixelPen";
 import { STORY, project } from "../sceneLayout";
-import { drawSkyline } from "./bostonSkyline";
+import { drawSkyline, extendHorizon } from "./bostonSkyline";
 
 const NAVY = hex("#252C45");
 const IVORY = hex("#EFEAD7");
@@ -248,112 +248,97 @@ function drawFederal(pen, b, ambient, night) {
   cobbles(pen, b.x, b.y);
 }
 
-function lintelWindows(pen, u0, v0, u1, v1, h, night, variant, wall) {
-  pen.windows(u0, v0, u1, v1, h, (side, t, n, k) => {
-    if (t <= 0 || t >= n - 1 || k < 1 || k >= h - 1) return null;
-    if (k % STORY === STORY - 1) return GRANITE;
-    if (t % 4 === 0) return mix(wall, side === "L" ? 0.9 : 0.7);
-    if (lamp(t, k, variant, 0.22, night)) return LIT;
-    return side === "L" ? WINDOW : mix(WINDOW, 0.8);
-  });
+// A sash, not a curtain wall. Four bands of framed openings, with a brick
+// pier between them and a granite lintel. A muntin on every pixel turned
+// the wall into a grid of dots, which is what read as glass.
+function sashWindow(side, t, k, night, variant) {
+  const band = Math.floor(k / 12);
+  const row = k % 12;
+  if (band > 3 || row < 3 || row > 8) return null;
+  const col = t % 12;
+  if (col < 3 || col > 8) return null;
+  if (row === 3 || row === 8 || col === 3 || col === 8) return row === 3 ? GRANITE : IVORY;
+  if (lamp(t, k, variant, 0.35, night)) return LIT;
+  return side === "L" ? WINDOW : mix(WINDOW, 0.85);
 }
 
-// Eight to twelve runs. Taller brick and granite, with a stone lintel on
-// each floor. A glass curtain wall would be a downtown tower from another
-// city. The variant picks which material owns the wall so a block is not
-// three copies of one facade.
+// Eight to twelve runs. Taller than a Beacon Hill row, and still a block:
+// the story count is not drawn as twelve stacked slits. A shaft of those
+// slits is the modern tower this tier was turning into.
+function blockHeight(b) {
+  const stories = b.status === "complete" ? b.targetStories : Math.max(0.35, b.storiesBuilt);
+  const clamped = Math.max(8, Math.min(12, stories));
+  return Math.round(44 + ((clamped - 8) / 4) * 14);
+}
+
 function drawCommercial(pen, b, ambient, night) {
-  const h = builtHeight(b, 1);
+  const h = blockHeight(b);
   const granite = Math.abs(b.variant | 0) % 2 === 0;
   const wall = mul(granite ? GRANITE : BRICK, ambient);
-  const u0 = b.x + 0.1;
-  const v0 = b.y + 0.12;
-  const u1 = b.x + 0.9;
-  const v1 = b.y + 0.88;
+  const u0 = b.x + 0.06;
+  const v0 = b.y + 0.1;
+  const u1 = b.x + 0.94;
+  const v1 = b.y + 0.9;
   pen.box(u0, v0, u1, v1, 0, h, wall);
-  lintelWindows(pen, u0, v0, u1, v1, h, night, b.variant, wall);
-  pen.box(u0, v0, u1, v1, h, 4, granite ? BRICK : GRANITE_DARK);
-}
-
-function civicWindows(pen, u0, v0, u1, v1, h, night, variant, wall) {
   pen.windows(u0, v0, u1, v1, h, (side, t, n, k) => {
-    if (t <= 0 || t >= n - 1 || k < 1 || k >= h - 1) return null;
-    if (k % STORY === 0) return mix(GRANITE, side === "L" ? 1 : 0.85);
-    if (t % 5 === 0) return mix(wall, 0.8);
-    if (lamp(t, k, variant, 0.18, night)) return LIT;
-    return side === "L" ? WINDOW : mix(WINDOW, 0.75);
+    if (t <= 1 || t >= n - 2 || k < 2 || k >= h - 1) return null;
+    return sashWindow(side, t, k, night, b.variant);
   });
+  pen.box(u0 - 0.02, v0 - 0.02, u1 + 0.02, v1 + 0.02, h, 4, GRANITE);
+  chimney(pen, b.x + 0.28, b.y + 0.4, h + 4);
+  chimney(pen, b.x + 0.72, b.y + 0.62, h + 4);
 }
 
-// Twenty to thirty runs. Large brick and granite blocks, each finished
-// with a cupola. Three silhouettes, from the variant, so a downtown is not
-// one tower repeated. None of them is a glass shaft, and none is a gold dome.
+// The mile count is still 20 to 30 stories. Drawn at that height the block
+// is a glass tower and it covers the river. The hall stays low and wide.
+// The cupola is the top, not another twenty floors.
+function hallHeight(b) {
+  const stories = b.status === "complete" ? b.targetStories : Math.max(0.35, b.storiesBuilt);
+  const clamped = Math.max(20, Math.min(30, stories));
+  return Math.round(32 + ((clamped - 20) / 10) * 12);
+}
+
+function drawHall(pen, b, ambient, night, wall, trim) {
+  const h = hallHeight(b);
+  const u0 = b.x + 0.04;
+  const v0 = b.y + 0.08;
+  const u1 = b.x + 0.96;
+  const v1 = b.y + 0.92;
+  pen.box(u0, v0, u1, v1, 0, 6, mul(trim, ambient));
+  pen.box(u0, v0, u1, v1, 6, h - 6, wall);
+  pen.windows(u0, v0, u1, v1, h, (side, t, n, k) => {
+    if (t <= 1 || t >= n - 2 || k < 6 || k >= h - 2) return null;
+    return sashWindow(side, t, k, night, b.variant);
+  });
+  pen.box(u0 - 0.02, v0, u1 + 0.02, v1, h, 4, IVORY);
+  cupola(pen, b.x + 0.5, b.y + 0.5, h + 4);
+}
+
+// Twenty to thirty runs. A wide brick or granite civic hall with ivory
+// trim, small panes, and a cupola. Three wall mixes, from the variant, so
+// a square is not one hall copied. None of them steps back into a tower,
+// and none of them is a gold dome.
 function drawCivic(pen, b, ambient, night) {
   const kind = Math.abs(b.variant | 0) % 3;
-  if (kind === 0) drawBrickBlock(pen, b, ambient, night);
-  else if (kind === 1) drawSetbackBlock(pen, b, ambient, night);
-  else drawGraniteBlock(pen, b, ambient, night);
-}
-
-function drawBrickBlock(pen, b, ambient, night) {
-  const h = builtHeight(b, 1);
-  const wall = mul(BRICK, ambient);
-  const u0 = b.x + 0.12;
-  const v0 = b.y + 0.14;
-  const u1 = b.x + 0.88;
-  const v1 = b.y + 0.86;
-  pen.box(u0, v0, u1, v1, 0, Math.round(h * 0.2), mul(GRANITE, ambient));
-  pen.box(u0, v0, u1, v1, Math.round(h * 0.2), h - Math.round(h * 0.2), wall);
-  civicWindows(pen, u0, v0, u1, v1, h, night, b.variant, wall);
-  cupola(pen, b.x + 0.5, b.y + 0.5, h);
-}
-
-function drawSetbackBlock(pen, b, ambient, night) {
-  const h = builtHeight(b, 1);
-  const steps = [
-    [0.08, 0.1, 0.92, 0.9],
-    [0.18, 0.18, 0.82, 0.8],
-    [0.28, 0.28, 0.72, 0.7],
-  ];
-  const stepH = Math.max(STORY * 3, Math.floor(h / steps.length));
-  let z = 0;
-  let top = steps[0];
-  for (let i = 0; i < steps.length && z < h; i += 1) {
-    const [du, dv, eu, ev] = steps[i];
-    const hh = Math.min(stepH, h - z);
-    const wall = i === 2 ? mul(GRANITE, ambient) : mul(BRICK, ambient);
-    pen.box(b.x + du, b.y + dv, b.x + eu, b.y + ev, z, hh, wall);
-    civicWindows(pen, b.x + du, b.y + dv, b.x + eu, b.y + ev, hh, night, b.variant + i, wall);
-    z += hh;
-    top = [du, dv, eu, ev];
-  }
-  cupola(pen, b.x + (top[0] + top[2]) / 2, b.y + (top[1] + top[3]) / 2, z);
-}
-
-function drawGraniteBlock(pen, b, ambient, night) {
-  const h = builtHeight(b, 1);
-  const wall = mul(GRANITE, ambient);
-  const u0 = b.x + 0.22;
-  const v0 = b.y + 0.2;
-  const u1 = b.x + 0.78;
-  const v1 = b.y + 0.78;
-  pen.box(u0, v0, u1, v1, 0, h, wall);
-  civicWindows(pen, u0, v0, u1, v1, h, night, b.variant, wall);
-  pen.box(u0, v0, u1, v1, Math.round(h * 0.45), 4, BRICK);
-  cupola(pen, b.x + 0.5, b.y + 0.49, h);
+  if (kind === 0) drawHall(pen, b, ambient, night, mul(BRICK, ambient), GRANITE);
+  else if (kind === 1) drawHall(pen, b, ambient, night, mul(GRANITE, ambient), BRICK);
+  else drawHall(pen, b, ambient, night, mul(mix(BRICK, 0.92), ambient), IVORY);
 }
 
 // A brick civic block. The banner is ivory cloth with one wine bar. A
 // seal or a word on that cloth would be a mark.
 function drawState(pen, b, ambient, night) {
-  const h = builtHeight(b, 1);
+  const h = blockHeight(b);
   const wall = mul(BRICK, ambient);
   const u0 = b.x + 0.1;
   const v0 = b.y + 0.12;
   const u1 = b.x + 0.9;
   const v1 = b.y + 0.9;
   pen.box(u0, v0, u1, v1, 0, h, wall);
-  civicWindows(pen, u0, v0, u1, v1, h, night, b.variant, wall);
+  pen.windows(u0, v0, u1, v1, h, (side, t, n, k) => {
+    if (t <= 1 || t >= n - 2 || k < 2 || k >= h - 2) return null;
+    return sashWindow(side, t, k, night, b.variant);
+  });
   pen.box(u0, v0, u1, v1, h, 3, GRANITE_DARK);
   const [cx, cy] = project(b.x + 0.62, b.y + 0.3, h + 3);
   for (let i = 0; i < 12; i += 1) pen.put(cx, cy - i, IVORY);
@@ -365,7 +350,7 @@ function drawState(pen, b, ambient, night) {
 }
 
 function drawMuseum(pen, b, ambient) {
-  const h = builtHeight(b, 2);
+  const h = Math.min(blockHeight(b) + 8, 64);
   const wall = mul(BRICK, ambient);
   const u0 = b.x + 0.1;
   const v0 = b.y + 0.16;
@@ -374,10 +359,8 @@ function drawMuseum(pen, b, ambient) {
   pen.box(u0, v0, u1, v1, 0, 8, mul(GRANITE, ambient));
   pen.box(u0, v0, u1, v1, 8, h - 8, wall);
   pen.windows(u0, v0, u1, v1, h, (side, t, n, k) => {
-    if (t <= 1 || t >= n - 1 || k < 8) return null;
-    if (k % STORY === 0) return GRANITE;
-    if (t % 4 !== 0 && k < h - 3) return side === "L" ? WINDOW : mix(WINDOW, 0.85);
-    return null;
+    if (t <= 1 || t >= n - 2 || k < 8 || k >= h - 2) return null;
+    return sashWindow(side, t, k, false, 2);
   });
   gableRoof(pen, u0 - 0.04, v0 - 0.02, u1 + 0.04, v1 + 0.02, h, 12);
 }
@@ -388,7 +371,10 @@ function drawMuseum(pen, b, ambient) {
 // white cupola on brick, not the gold dome on Denver's capitol and not
 // the gold dome on the Massachusetts State House.
 function drawOldStateHouse(pen, b, ambient, night) {
-  const h = builtHeight(b, 2);
+  // The slot still grows with the 13.1 miles. Drawn at that full height,
+  // with a window in every pixel, it was a glass shaft. The brick block
+  // stays a block, and the white cupola is the top.
+  const h = Math.max(40, Math.min(56, builtHeight(b, 2)));
   const brick = mul(BRICK, ambient);
   const u0 = b.x + 0.12;
   const v0 = b.y + 0.16;
@@ -396,10 +382,8 @@ function drawOldStateHouse(pen, b, ambient, night) {
   const v1 = b.y + 0.86;
   pen.box(u0, v0, u1, v1, 0, h, brick);
   pen.windows(u0, v0, u1, v1, h, (side, t, n, k) => {
-    if (t <= 1 || t >= n - 2 || k < 2 || k > h - 3) return null;
-    if (k % STORY === 0) return GRANITE;
-    if (lamp(t, k, b.variant, 0.2, night)) return LIT;
-    return side === "L" ? WINDOW : mix(WINDOW, 0.85);
+    if (t <= 1 || t >= n - 2 || k < 4 || k >= h - 2) return null;
+    return sashWindow(side, t, k, night, b.variant);
   });
   const balcony = Math.max(10, Math.round(h * 0.38));
   pen.box(u0, v0, u1, v1, balcony, 3, IVORY);
@@ -796,6 +780,9 @@ export const bostonTheme = {
   crosswalk: "#EFEAD7",
   skirt: ["#B89A78", "#5A4638"],
   drawHorizon: drawSkyline,
+  // Continues the same shore tiles into the columns past the 1280 picture.
+  // A wide window used to repeat one edge pixel there, and the river stopped.
+  extendHorizon,
   drawBuilding,
   drawLandmark,
   drawPark,
