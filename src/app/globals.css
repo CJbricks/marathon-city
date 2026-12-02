@@ -205,7 +205,8 @@
 /* Boston. Navy field, fired-brick frame, ivory type, one wine accent.
    The stripe is a fall band: forest, brick, wine, ivory. The dot in the
    top stripe is a gas lamp, not a seal. The serif is the title and the
-   city name only. Buttons keep the pixel face. */
+   city name only. Buttons keep the pixel face. City-view accent type is
+   the ground sand, in the rule under this block. */
 .theme-boston {
   --mc-page: #252c45;
   --mc-stage: #252c45;
@@ -266,6 +267,32 @@
 
 .theme-boston .city-screen {
   box-shadow: inset 0 0 0 3px #9a504d, inset 0 0 0 5px #652631;
+}
+
+/* BUILD, LOG RUN, RESET CITY, and the other city-view words that paint
+   with --mc-accent were wine #652631 on the navy button face #252C45.
+   That pair is 1.23:1, so the label sinks into the button. The sand is
+   ground.near in themes/boston.js (#C4A882), the dust under the lots,
+   and it is 6.08:1 on that navy, so the fired-brick border (--mc-border)
+   and the navy face (--mc-stage) stay. Only the type changes. The medal,
+   the share shutter, and the loading bar still fill with the wine token:
+   sand on the ivory medal face is 1.88:1, and sand on the white shutter
+   is 2.27:1. Opening screens are not .city-screen, so they keep the wine. */
+.theme-boston.city-screen {
+  --mc-label: #c4a882;
+}
+.theme-boston.city-screen .pixel-chip,
+.theme-boston.city-screen .pixel-btn.gold,
+.theme-boston.city-screen .medal-btn.on,
+.theme-boston.city-screen .records-title,
+.theme-boston.city-screen .pr-link,
+.theme-boston.city-screen .landmark-title,
+.theme-boston.city-screen .race-name,
+.theme-boston.city-screen .modal input {
+  color: var(--mc-label);
+}
+.theme-boston.city-screen .modal input {
+  caret-color: var(--mc-label);
 }
 
 html,
