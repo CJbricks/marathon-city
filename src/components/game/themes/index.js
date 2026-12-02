@@ -49,7 +49,10 @@
 //   extendHorizon optional. (pen, horizonY, light, originX) keeps painting
 //                 that horizon into the columns past the 1280 picture.
 //                 Boston uses it so the river reaches both edges of a wide
-//                 window. Omit it and those columns repeat the edge pixel.
+//                 window. Flagstaff uses it so the pines and the meadow do.
+//                 Tokyo uses it so the far houses and the blossoms do.
+//                 The peaks, the pagoda, the gate, and the temple are not
+//                 tiled. Omit it and those columns repeat the edge pixel.
 //                 Omit drawHorizon and the ridge runs.
 //
 // night is true at dusk and night. Denver's landmark painter ignores it.

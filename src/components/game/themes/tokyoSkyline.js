@@ -19,7 +19,17 @@
 // is the plain pigment. A wall here is mostly mist, so the row stays
 // lighter than the buildings in front of it. Nothing here is a word, a
 // team mark, or a ray around the red disc.
+//
+// The picture is 1280 wide. A short wide window is wider than the scaled
+// picture, and the extra columns used to repeat whichever pixel was on
+// the edge. The row stopped inside the picture, so the sides of the
+// viewport were bare sky over the prairie. The pagoda, the gate, and the
+// temple stay on their columns. Far houses and blossoms keep the row's
+// gap and continue past both ends. drawSkyline and extendHorizon do not
+// take a view quarter. Turning the city leaves the monuments where they
+// were.
 
+import { HORIZON_Y } from "../sceneLayout";
 import { mix, mul } from "../pixelPen";
 
 // Day mist is the theme's horizon cream. Night mist is its night horizon.
@@ -325,12 +335,16 @@ function paintPagoda(pen, cx, base, light, horizonY) {
   pen.put(cx, tip - 2, haze(GOLD, light, horizonY, tip - 2, amount));
 }
 
-function paintBlossom(pen, x, base, light, horizonY) {
+function paintBlossom(pen, scene, base, light, horizonY, originX) {
+  const x = scene - originX;
   const amount = 0.32;
-  const trunkH = 10 + (x % 5);
+  // Size comes from the scene column. Using the pen column made a wide
+  // window repaint every blossom a different height, because the margin
+  // shifts pen x.
+  const trunkH = 10 + mod(scene, 5);
   for (let i = 0; i < trunkH; i += 1) pen.put(x, base - i, haze(TRUNK, light, horizonY, base - i, amount));
   const cy = base - trunkH - 3;
-  const r = 6 + (x % 3);
+  const r = 6 + mod(scene, 3);
   for (let dy = -r; dy <= r; dy += 1) {
     for (let dx = -r; dx <= r; dx += 1) {
       if (dx * dx + dy * dy > r * r) continue;
@@ -343,15 +357,149 @@ function paintBlossom(pen, x, base, light, horizonY) {
 // The disc is a plain circle in the upper sky. It is skipped once the
 // stars are up, because a red circle on a night sky reads as a second
 // moon. There are no rays. A ray would make it a flag.
-export function drawSkyline(pen, horizonY, light) {
-  const base = horizonY - 1;
-  for (const piece of SKYLINE_PLAN) {
-    if (piece.kind === "house") paintHouse(pen, piece, base, light, horizonY);
-    else if (piece.kind === "box") paintBox(pen, piece, base, light, horizonY);
-    else if (piece.kind === "gate") paintGate(pen, piece.x, base, light, horizonY);
-    else if (piece.kind === "temple") paintTemple(pen, piece.x, piece.w, base, light, horizonY);
-    else if (piece.kind === "pagoda") paintPagoda(pen, piece.x, base, light, horizonY);
+
+const PICTURE_W = 1280;
+
+// Same three stops as the theme sky. Copied here so the side columns can
+// be sky again before the extra houses are painted. Importing the theme
+// from this file would loop: the theme already imports this painter.
+const SKY_DAY = [
+  [0x7e, 0xb0, 0xdc],
+  [0xc5, 0xd7, 0xea],
+  [0xf3, 0xec, 0xe2],
+];
+const SKY_NIGHT = [
+  [0x0e, 0x15, 0x20],
+  [0x1c, 0x24, 0x30],
+  [0x2a, 0x34, 0x44],
+];
+
+// Body of the pinned row. Filler starts one gap past these, so a roof
+// that leans across the join is the only overlap, and the pinned house
+// is painted after the filler and wins that overlap.
+const ROW_LEFT = 28;
+const ROW_RIGHT = 1204;
+const FILLER_GAP = 12;
+
+// The four roofs the row already uses, far enough into the mist that a
+// repeated house does not compete with the gate or the pagoda.
+const FILLER_SEQUENCE = [
+  { w: 64, h: 22, roof: "kirizuma" },
+  { w: 74, h: 20, roof: "yosemune" },
+  { w: 58, h: 24, roof: "irimoya" },
+  { w: 40, h: 16, roof: "hogyo" },
+];
+
+function mod(n, m) {
+  return ((n % m) + m) % m;
+}
+
+function skyStops(light) {
+  const t = Math.min(1, Math.max(light.stars || 0, (light.windowLight || 0) * 0.45));
+  return SKY_DAY.map((stop, band) => stop.map((v, i) => Math.round(v + (SKY_NIGHT[band][i] - v) * t)));
+}
+
+function skyPixel(stops, pictureY, sceneX) {
+  const t = Math.min(1, pictureY / Math.max(1, HORIZON_Y));
+  const [top, mid, horizon] = stops;
+  const c =
+    t < 0.5
+      ? top.map((v, i) => Math.round(v + (mid[i] - v) * (t * 2)))
+      : mid.map((v, i) => Math.round(v + (horizon[i] - v) * ((t - 0.5) * 2)));
+  const dither = pictureY % 4 === 3 && mod(sceneX + pictureY, 2) === 0;
+  return dither ? c.map((v) => Math.min(255, v + 8)) : c;
+}
+
+function prefillMarginSky(pen, horizonY, light, originX, band) {
+  const pictureLeft = -originX;
+  const pictureRight = pictureLeft + PICTURE_W;
+  if (pictureLeft === 0 && pen.width === PICTURE_W) return;
+  const stops = skyStops(light);
+  const top = horizonY - HORIZON_Y;
+  const y0 = Math.max(0, horizonY - band);
+  const y1 = Math.min(pen.height - 1, horizonY);
+  for (let y = y0; y <= y1; y += 1) {
+    const pictureY = y - top;
+    for (let x = 0; x < pen.width; x += 1) {
+      if (x >= pictureLeft && x < pictureRight) continue;
+      pen.put(x, y, skyPixel(stops, pictureY, originX + x));
+    }
   }
-  for (const x of BLOSSOMS) paintBlossom(pen, x, base, light, horizonY);
-  if ((light.stars || 0) < 0.35) pen.disc(168, 78, 11, RED);
+}
+
+// Houses outside the pinned row. Walking back from the left end and
+// forward from the right end keeps the 12px gap the row already uses,
+// including through a negative column. The monuments are not in this list.
+export function fillerHouses(scene0, scene1) {
+  const houses = [];
+  let x = ROW_RIGHT + FILLER_GAP;
+  let i = 0;
+  while (x < scene1 + 80) {
+    const spec = FILLER_SEQUENCE[i % FILLER_SEQUENCE.length];
+    houses.push({ ...spec, x, far: true, kind: "house" });
+    x += spec.w + FILLER_GAP;
+    i += 1;
+  }
+  let right = ROW_LEFT - FILLER_GAP;
+  let j = 0;
+  while (right > scene0 - 80) {
+    const spec = FILLER_SEQUENCE[j % FILLER_SEQUENCE.length];
+    const hx = right - spec.w;
+    houses.push({ ...spec, x: hx, far: true, kind: "house" });
+    right = hx - FILLER_GAP;
+    j += 1;
+  }
+  return houses;
+}
+
+// The planted blossoms, plus the same loose step past both ends. A new
+// tree inside the pinned row would cover a wall that the tests already
+// measure, so the step only adds trees outside that row.
+function blossomScenes(scene0, scene1) {
+  const xs = BLOSSOMS.slice();
+  const step = 72;
+  for (let scene = BLOSSOMS[0] - step; scene > scene0 - 16; scene -= step) xs.push(scene);
+  const last = BLOSSOMS[BLOSSOMS.length - 1];
+  for (let scene = last + step; scene < scene1 + 16; scene += step) xs.push(scene);
+  return xs;
+}
+
+function paintPiece(pen, piece, base, light, horizonY) {
+  if (piece.kind === "house") paintHouse(pen, piece, base, light, horizonY);
+  else if (piece.kind === "box") paintBox(pen, piece, base, light, horizonY);
+  else if (piece.kind === "gate") paintGate(pen, piece.x, base, light, horizonY);
+  else if (piece.kind === "temple") paintTemple(pen, piece.x, piece.w, base, light, horizonY);
+  else if (piece.kind === "pagoda") paintPagoda(pen, piece.x, base, light, horizonY);
+}
+
+// originX is the scene x at pen x = 0. The picture passes 0. The wide
+// backdrop passes a negative origin so the columns past the picture
+// continue the same houses. The pagoda is not tiled.
+function paintHorizon(pen, horizonY, light, originX) {
+  const base = horizonY - 1;
+  const scene0 = originX;
+  const scene1 = originX + pen.width;
+  // Taller than a far roof, so a gap between filler houses shows sky
+  // and not a copied wall pixel.
+  prefillMarginSky(pen, horizonY, light, originX, 120);
+  for (const piece of fillerHouses(scene0, scene1)) {
+    paintHouse(pen, { ...piece, x: piece.x - originX }, base, light, horizonY);
+  }
+  for (const piece of SKYLINE_PLAN) {
+    paintPiece(pen, { ...piece, x: piece.x - originX }, base, light, horizonY);
+  }
+  for (const scene of blossomScenes(scene0, scene1)) {
+    paintBlossom(pen, scene, base, light, horizonY, originX);
+  }
+  // 78 is a picture row. On a tall backdrop the picture starts below the
+  // extra sky, and painting the disc at 78 would put a second circle there.
+  if ((light.stars || 0) < 0.35) pen.disc(168 - originX, horizonY - HORIZON_Y + 78, 11, RED);
+}
+
+export function drawSkyline(pen, horizonY, light) {
+  paintHorizon(pen, horizonY, light, 0);
+}
+
+export function extendHorizon(pen, horizonY, light, originX) {
+  paintHorizon(pen, horizonY, light, originX);
 }

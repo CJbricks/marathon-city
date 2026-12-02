@@ -25,7 +25,7 @@
 import { labelsFor } from "../../../lib/landmarkNames.js";
 import { hex, mix, mul, pick, rng } from "../pixelPen";
 import { STORY, project } from "../sceneLayout";
-import { drawSkyline } from "./tokyoSkyline";
+import { drawSkyline, extendHorizon } from "./tokyoSkyline";
 
 const WIN = hex("#2a3444");
 const LIT = hex("#ffe0a0");
@@ -755,6 +755,10 @@ export const tokyoTheme = {
   crosswalk: "#f7f4ee",
   skirt: ["#c8c2b4", "#6e675c"],
   drawHorizon: drawSkyline,
+  // Continues the far houses and the blossoms into the columns past the
+  // 1280 picture. A wide window used to repeat one edge pixel there, and
+  // the row stopped. The pagoda, the gate, and the temple stay put.
+  extendHorizon,
   drawBuilding,
   drawLandmark,
   drawPark,
