@@ -373,7 +373,7 @@ What changed for Boston, and only that:
 | Register the painter | `themes/index.js` | `THEMES.Boston` |
 | Let the API accept the name | `themes/names.js` | `"Boston"` in `OPEN_THEMES` |
 | Picker card | `Screens.js` `CITIES` | Boston replaced the New York card. Opening the name turns it into a button |
-| Frame | `globals.css` `.theme-boston` | Navy, ivory, fired brick, forest green, wine |
+| Frame | `globals.css` `.theme-boston` | Navy, ivory, fired brick, forest green, wine. City-screen accent type is the ground sand |
 | Title face | `layout.js` and the two CSS rules | Fraunces, a soft serif, on `.pixel-title` and `.hud-name` only while Boston is active |
 | Extra lots | `rules.js` `cities.Boston` | Boylston Street at 250 lifetime miles, Fenway Park at 500 |
 
@@ -401,6 +401,8 @@ The parks keep the stored Denver keys and wear Boston names, the same way Flagst
 The horizon is `drawHorizon`. The shared ridge is seven peaks, which is Denver's snow range. Boston passes `drawHorizon`, so that ridge is skipped. The painter is `drawSkyline` in `themes/bostonSkyline.js`. How that backdrop is drawn is the next section.
 
 The frame is `.theme-boston`. Denver has no class, on purpose, so its gold frame stays the default. Austin keeps `.theme-austin`. Tokyo keeps `.theme-tokyo`. Flagstaff keeps `.theme-flagstaff`. The class is `theme-` plus the name in lowercase, from `themeClass`.
+
+On the city screen, the words that use `--mc-accent` are the ground sand, not the wine. That is BUILD, LOG RUN, RESET CITY, the code chip, the records title, a record link, a landmark's name, the race-day name, and the typed distance. The hex is `#C4A882`, which is `ground.near` in `themes/boston.js`, the dust under the lots. Wine `#652631` on the navy button `#252C45` is 1.23:1, so the label was hard to read. The sand on that navy is 6.08:1, which is why the fired-brick border and the navy face did not move. The medal, the share shutter, and the loading bar still fill with wine. Sand on the ivory medal face is 1.88:1, and sand on the white shutter is 2.27:1. The opening screens are not the city screen, so they still type in wine.
 
 The face on the title and the city name, and only those, is Fraunces. `next/font` loads it in `layout.js` and publishes `--font-fraunces`. It is an old-style soft serif under the SIL Open Font License, served from this origin. `.theme-boston .pixel-title` and `.theme-boston .hud-name` are the only rules that use it. Buttons, cards, and notes stay on Press Start 2P. The other cities never see it, because the rules are under `.theme-boston`. Tokyo's slab and Flagstaff's gothic are the same idea, under their own classes, and they are different faces.
 
