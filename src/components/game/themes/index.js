@@ -15,7 +15,10 @@
 // A theme has this shape:
 //   id            string, the save's city name
 //   labels        optional map of slot key or quest name to a display name
-//   ground        { far, mid, near, farUntil, midUntil } prairie colors
+//   ground        { far, mid, near, farUntil, midUntil } prairie colors.
+//                 keepFar, optional, leaves the far strip to drawHorizon.
+//                 Only Boston sets it, for the Charles. Omit it and the
+//                 prairie still starts on the horizon row.
 //   mountains     colors plus how tall the ridges are, in picture pixels
 //   grass         three lawn colors
 //   road          { day, night }
@@ -40,8 +43,9 @@
 //                 Tokyo uses it for a faded architectural skyline.
 //                 Flagstaff uses it for the San Francisco Peaks.
 //                 Boston uses it for the Charles, the steeples, and the
-//                 harbor. That painter does not see the view quarter, so
-//                 the backdrop does not flip when the city turns.
+//                 harbor. The water is the far-ground strip, not a band
+//                 in the sky. That painter does not see the view quarter,
+//                 so the backdrop does not flip when the city turns.
 //   extendHorizon optional. (pen, horizonY, light, originX) keeps painting
 //                 that horizon into the columns past the 1280 picture.
 //                 Boston uses it so the river reaches both edges of a wide

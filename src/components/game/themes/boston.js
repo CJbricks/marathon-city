@@ -24,7 +24,7 @@
 import { labelsFor } from "../../../lib/landmarkNames.js";
 import { hex, mix, mul, pick, rng } from "../pixelPen";
 import { STORY, project } from "../sceneLayout";
-import { drawSkyline, extendHorizon } from "./bostonSkyline";
+import { drawSkyline, extendHorizon, RIVER_DEPTH } from "./bostonSkyline";
 
 const NAVY = hex("#252C45");
 const IVORY = hex("#EFEAD7");
@@ -48,14 +48,19 @@ const WATER = hex("#3E6E8C");
 const PATH = hex("#C4B89A");
 
 const GROUND = {
+  // The far color is what the strip used to be: dark green under the
+  // steeples. keepFar leaves those rows to the river painter. Changing
+  // this hex does not move the Charles. RIVER_DEPTH is the same number
+  // the skyline paints, so a green line cannot open under the bank.
   far: "#3A4634",
   mid: "#6A5344",
   // Warm dust under the lots. A blue near color would read as the Charles
-  // coming back under the diamond. The river is in the pinned skyline,
-  // above the horizon, where a turn cannot drag it.
+  // coming back under the diamond. The river is only the far strip, in
+  // the pinned skyline, where a turn cannot drag it.
   near: "#C4A882",
-  farUntil: 20,
+  farUntil: RIVER_DEPTH,
   midUntil: 72,
+  keepFar: true,
 };
 
 const MOUNTAINS = {

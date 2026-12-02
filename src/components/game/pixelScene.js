@@ -158,7 +158,12 @@ function skyAndLand(pen, light, theme) {
   }
 
   const ground = theme.ground;
-  for (let y = horizonY; y < height; y += 1) {
+  // Boston's far strip is the Charles, already painted by drawHorizon.
+  // Covering it here put the dark green back between the bank and the
+  // city. keepFar is unset everywhere else, so this loop still starts
+  // on the horizon row and those prairies stay the same pixels.
+  const kept = ground.keepFar ? ground.farUntil : 0;
+  for (let y = horizonY + kept; y < height; y += 1) {
     const t = y - horizonY;
     const raw = t < ground.farUntil ? hex(ground.far) : t < ground.midUntil ? hex(ground.mid) : hex(ground.near);
     const c = mul(raw, light.ambient);
@@ -168,7 +173,9 @@ function skyAndLand(pen, light, theme) {
   }
   // The prairie under the picture stays grass. A lake used to be painted
   // on this backdrop, and then on the ground picture. Both versions left
-  // a ribbon that did not survive a zoom or a turn, so nothing here is water.
+  // a ribbon that did not survive a zoom or a turn, so this loop does not
+  // paint water. Boston's river is the far strip drawHorizon already
+  // filled, and keepFar is what stops this loop from covering it.
 }
 
 function ridge(pen, spec, base, lit, shade, snowL, snowS, snowline) {
@@ -411,12 +418,17 @@ export function paintExtendedBackdropPixels(light, extraTop, extraBottom, extraL
     if (y >= HORIZON_Y) {
       const t = y - HORIZON_Y;
       const ground = theme.ground;
-      const raw = t < ground.farUntil ? hex(ground.far) : t < ground.midUntil ? hex(ground.mid) : hex(ground.near);
-      const c = mul(raw, ambient);
-      for (let x = 0; x < left; x += 1) pen.put(x, y + top, (x * 3 + y * 5) % 17 === 0 ? mix(c, 0.86) : c);
-      for (let x = 0; x < right; x += 1) {
-        const sx = left + SCENE_W + x;
-        pen.put(sx, y + top, (sx * 3 + y * 5) % 17 === 0 ? mix(c, 0.86) : c);
+      // Same skip as the picture itself. Filling the side columns with
+      // the far green left a dark stripe past each edge of the river on
+      // a wide window. extendHorizon paints the water into the gap.
+      if (!(ground.keepFar && t < ground.farUntil)) {
+        const raw = t < ground.farUntil ? hex(ground.far) : t < ground.midUntil ? hex(ground.mid) : hex(ground.near);
+        const c = mul(raw, ambient);
+        for (let x = 0; x < left; x += 1) pen.put(x, y + top, (x * 3 + y * 5) % 17 === 0 ? mix(c, 0.86) : c);
+        for (let x = 0; x < right; x += 1) {
+          const sx = left + SCENE_W + x;
+          pen.put(sx, y + top, (sx * 3 + y * 5) % 17 === 0 ? mix(c, 0.86) : c);
+        }
       }
     } else {
       const leftEdge = [base[y * SCENE_W * 4], base[y * SCENE_W * 4 + 1], base[y * SCENE_W * 4 + 2]];
