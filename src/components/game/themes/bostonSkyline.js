@@ -20,8 +20,12 @@
 //
 // The steeples are churches on that shore: a brick tower, a belfry, then
 // a short spire. They are not even white needles standing in the water.
-// The trees are canopies, not one-pixel dots. Nothing here is a word, a
-// team mark, a race banner, or a gold dome. The lamps come on only at night.
+// The trees are canopies, not one-pixel dots. The clouds are cumulus:
+// a flat cool belly, a body, and lobes with an ivory cap on the top-left.
+// A single ellipse was a flat oval. Four shapes take turns so they are
+// not copies. At night every tone is pulled toward navy, or the clouds
+// would hide the stars. Nothing here is a word, a team mark, a race
+// banner, or a gold dome. The lamps come on only at night.
 
 import { rng } from "../pixelPen";
 import { HORIZON_Y } from "../sceneLayout";
@@ -168,16 +172,102 @@ function paintSteeple(pen, x, steeple, foot) {
   }
 }
 
-const CLOUD_IVORY = [236, 228, 210];
-const CLOUD_WARM = [214, 176, 164];
-const CLOUD_GOLD = [230, 196, 92];
-const CLOUD_NIGHT = [52, 60, 88];
+// Ivory highlight from the Boston palette. The body is that ivory a step
+// deeper. The belly is a blue-grey, so the cloud has a cool underside
+// instead of one flat oval. Dusk swaps the body for a wine tint. Night
+// pulls every tone toward navy, or the clouds would outshine the stars.
+const CLOUD_HI = [239, 234, 215];
+const CLOUD_BODY = [214, 206, 188];
+const CLOUD_WINE = [196, 160, 150];
+const CLOUD_UNDER = [118, 138, 162];
+const CLOUD_UNDER_WINE = [112, 90, 104];
+const CLOUD_NAVY = [28, 36, 58];
 
-// A puffy cloud, with holes so it stays a cluster of pixels. cx is a pen x.
-function paintCloud(pen, cx, cy, rx, ry, color) {
-  for (let dy = -ry; dy <= ry; dy += 1) {
-    const span = Math.round(rx * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ry * ry || 1))));
-    for (let dx = -span; dx <= span; dx += 1) pen.put(cx + dx, cy + dy, color);
+// Four cumulus shapes, not one oval copied around. Each is a wide flat
+// base plus lobes that stick up, so the top is lumpy and the bottom is
+// not. Numbers are pixels at scale 1. paintCumulus multiplies them.
+const CLOUD_SHAPES = [
+  {
+    base: { x: 0, y: 8, rx: 52, ry: 16 },
+    lobes: [
+      { x: -30, y: -2, r: 16 },
+      { x: -8, y: -16, r: 20 },
+      { x: 20, y: -6, r: 15 },
+    ],
+  },
+  {
+    base: { x: 0, y: 10, rx: 40, ry: 14 },
+    lobes: [
+      { x: -18, y: -10, r: 18 },
+      { x: 8, y: -20, r: 16 },
+      { x: 22, y: -2, r: 13 },
+    ],
+  },
+  {
+    base: { x: 0, y: 6, rx: 34, ry: 12 },
+    lobes: [
+      { x: -14, y: -8, r: 13 },
+      { x: 12, y: -12, r: 14 },
+    ],
+  },
+  {
+    base: { x: 0, y: 8, rx: 64, ry: 14 },
+    lobes: [
+      { x: -42, y: -2, r: 13 },
+      { x: -16, y: -12, r: 17 },
+      { x: 12, y: -6, r: 15 },
+      { x: 38, y: -4, r: 14 },
+    ],
+  },
+];
+
+function cloudPalette(light) {
+  const stars = light.stars || 0;
+  const night = stars >= 0.55;
+  const dusk = !night && ((light.windowLight || 0) > 0.12 || stars > 0.08);
+  const hi = CLOUD_HI;
+  const body = dusk ? CLOUD_WINE : CLOUD_BODY;
+  const under = dusk ? CLOUD_UNDER_WINE : CLOUD_UNDER;
+  if (!night) return { hi, body, under };
+  const mix = (color, t) => color.map((v, i) => Math.round(v + (CLOUD_NAVY[i] - v) * t));
+  return { hi: mix(hi, 0.74), body: mix(body, 0.84), under: mix(under, 0.9) };
+}
+
+// A hard ellipse. The edge is the pixel where the radius ends. There is
+// no blend into the sky, which is what kept the old ovals looking soft
+// and flat when they were one color.
+function fillEllipse(pen, cx, cy, rx, ry, color) {
+  const rxi = Math.max(1, Math.round(rx));
+  const ryi = Math.max(1, Math.round(ry));
+  const cxr = Math.round(cx);
+  const cyr = Math.round(cy);
+  for (let dy = -ryi; dy <= ryi; dy += 1) {
+    const half = Math.round(rxi * Math.sqrt(Math.max(0, 1 - (dy * dy) / (ryi * ryi))));
+    pen.span(cxr - half, cxr + half, cyr + dy, color);
+  }
+}
+
+// Cumulus: paint the cool belly first, then the body sitting on it, then
+// the lobes, then a small ivory cap on the top-left of each lobe. The
+// caps are smaller than the lobes and shifted up-left, so they read as
+// highlight and not as a second cloud.
+function paintCumulus(pen, cx, cy, shape, scale, palette) {
+  const s = Math.max(0.4, scale);
+  const base = shape.base;
+  fillEllipse(pen, cx + base.x * s, cy + base.y * s, base.rx * s, base.ry * s, palette.under);
+  fillEllipse(
+    pen,
+    cx + base.x * s,
+    cy + (base.y - 4) * s,
+    base.rx * s * 0.94,
+    Math.max(3, base.ry * s - 3),
+    palette.body,
+  );
+  for (const lobe of shape.lobes) {
+    const r = lobe.r * s;
+    fillEllipse(pen, cx + lobe.x * s, cy + lobe.y * s, r, r * 0.92, palette.body);
+    const hr = Math.max(2, r * 0.42);
+    fillEllipse(pen, cx + (lobe.x - lobe.r * 0.22) * s, cy + (lobe.y - lobe.r * 0.28) * s, hr, hr, palette.hi);
   }
 }
 
@@ -217,50 +307,47 @@ function paintSky(pen, horizonY, light, originX) {
   }
   // Hand placed, not a lattice. A cloud every 220px on the same row
   // read as a grid of dashes. 1280 is wide enough that a phone shows
-  // about one set.
-  const dayCloud = {
-    ivory: CLOUD_IVORY,
-    warm: CLOUD_WARM,
-    gold: CLOUD_GOLD,
-  };
-  const puff = nightT > 0.4 ? () => CLOUD_NIGHT : (kind) => dayCloud[kind];
+  // about one set. The four shapes take turns, so neighbors are not copies.
+  const palette = cloudPalette(light);
   const layout = [
-    { x: 40, frac: 0.12, rx: 110, ry: 18, kind: "ivory" },
-    { x: 280, frac: 0.28, rx: 70, ry: 12, kind: "warm" },
-    { x: 520, frac: 0.08, rx: 84, ry: 14, kind: "ivory" },
-    { x: 760, frac: 0.4, rx: 130, ry: 20, kind: "warm" },
-    { x: 1040, frac: 0.18, rx: 90, ry: 15, kind: "gold" },
-    { x: 180, frac: 0.55, rx: 96, ry: 16, kind: "ivory" },
-    { x: 620, frac: 0.68, rx: 120, ry: 18, kind: "warm" },
-    { x: 940, frac: 0.5, rx: 64, ry: 11, kind: "gold" },
-    { x: 360, frac: 0.82, rx: 100, ry: 14, kind: "ivory" },
+    { x: 40, frac: 0.14, variant: 0, scale: 1.7 },
+    { x: 300, frac: 0.3, variant: 2, scale: 1.2 },
+    { x: 540, frac: 0.1, variant: 1, scale: 1.45 },
+    { x: 820, frac: 0.42, variant: 3, scale: 1.55 },
+    { x: 1080, frac: 0.2, variant: 0, scale: 1.15 },
+    { x: 160, frac: 0.58, variant: 1, scale: 1.5 },
+    { x: 640, frac: 0.7, variant: 3, scale: 1.35 },
+    { x: 960, frac: 0.52, variant: 2, scale: 1.05 },
+    { x: 400, frac: 0.84, variant: 0, scale: 1.25 },
   ];
   const scene0 = originX;
   const scene1 = originX + width;
   const span = 1280;
-  const first = Math.floor((scene0 - 80) / span);
-  const last = Math.floor((scene1 + 80) / span);
+  const first = Math.floor((scene0 - 160) / span);
+  const last = Math.floor((scene1 + 160) / span);
   for (let tile = first; tile <= last; tile += 1) {
     for (const cloud of layout) {
       if (pictureTop < 9) continue;
       const cy = Math.round(pictureTop * cloud.frac);
-      if (cy < 8 || cy > horizonY - 160) continue;
-      paintCloud(pen, tile * span + cloud.x - originX, cy, cloud.rx, cloud.ry, puff(cloud.kind));
+      if (cy < 28 || cy > horizonY - 170) continue;
+      paintCumulus(pen, tile * span + cloud.x - originX, cy, CLOUD_SHAPES[cloud.variant], cloud.scale, palette);
     }
   }
   // Just above the steeples. A desktop window shows this strip and not
-  // the tall letterbox, so the clouds have to live here too.
+  // the tall letterbox, so the clouds have to live here too. Smaller,
+  // so a lobe does not cover a spire. The shore is painted after this,
+  // and it wins where they overlap.
   const nearShore = [
-    { x: 140, y: 150, rx: 90, ry: 10, kind: "ivory" },
-    { x: 560, y: 132, rx: 60, ry: 8, kind: "warm" },
-    { x: 960, y: 162, rx: 80, ry: 9, kind: "gold" },
-    { x: 340, y: 172, rx: 48, ry: 7, kind: "ivory" },
+    { x: 120, y: 162, variant: 2, scale: 0.7 },
+    { x: 520, y: 154, variant: 0, scale: 0.78 },
+    { x: 900, y: 168, variant: 1, scale: 0.66 },
+    { x: 280, y: 174, variant: 3, scale: 0.58 },
   ];
   for (let tile = first; tile <= last; tile += 1) {
     for (const cloud of nearShore) {
       const cy = pictureTop + cloud.y;
-      if (cy < 8 || cy > horizonY - 150) continue;
-      paintCloud(pen, tile * span + cloud.x - originX, cy, cloud.rx, cloud.ry, puff(cloud.kind));
+      if (cy < 28 || cy > horizonY - 140) continue;
+      paintCumulus(pen, tile * span + cloud.x - originX, cy, CLOUD_SHAPES[cloud.variant], cloud.scale, palette);
     }
   }
   const gulls = [

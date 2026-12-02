@@ -175,14 +175,17 @@ describe("Boston skyline", () => {
     const high = at(bostonWide.data, 8, 4, bostonWide.width);
     const low = at(bostonWide.data, 8, 520, bostonWide.width);
     expect(high[2]).toBeLessThan(low[2]);
-    let clouds = 0;
-    for (let y = 20; y < 160; y += 1) {
-      for (let x = 0; x < bostonWide.width; x += 8) {
-        const rgb = at(bostonWide.data, x, y, bostonWide.width);
-        if (rgb[0] > high[0] + 30 && rgb[1] > high[1] + 20) clouds += 1;
+    let highlight = 0;
+    let belly = 0;
+    for (let y = 30; y < 220; y += 1) {
+      for (let x = 0; x < bostonWide.width; x += 4) {
+        const [r, g, b] = at(bostonWide.data, x, y, bostonWide.width);
+        if (r > 220 && g > 210 && b > 180) highlight += 1;
+        if (r > 100 && r < 170 && g > 110 && b > r + 8 && b < 190) belly += 1;
       }
     }
-    expect(clouds).toBeGreaterThan(20);
+    expect(highlight).toBeGreaterThan(15);
+    expect(belly).toBeGreaterThan(15);
     const left = at(denverWide.data, 12, 40, denverWide.width);
     const right = at(denverWide.data, denverWide.width - 12, 40, denverWide.width);
     expect(left).toEqual(right);
@@ -195,5 +198,13 @@ describe("Boston skyline", () => {
       }
     }
     expect(stars).toBeGreaterThan(4);
+    let brightCloud = 0;
+    for (let y = 30; y < 220; y += 2) {
+      for (let x = 0; x < nightWide.width; x += 6) {
+        const [r] = at(nightWide.data, x, y, nightWide.width);
+        if (r > 160) brightCloud += 1;
+      }
+    }
+    expect(brightCloud).toBeLessThan(40);
   });
 });
