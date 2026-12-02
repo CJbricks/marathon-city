@@ -20,8 +20,18 @@
 //
 // The steeples are churches on that shore: a brick tower, a belfry, then
 // a short spire. They are not even white needles standing in the water.
-// The trees are canopies, not one-pixel dots. The clouds are cumulus:
-// a flat cool belly, a body, and lobes with an ivory cap on the top-left.
+// The trees are canopies, not one-pixel dots.
+//
+// The river is the far-ground strip, the first rows under the horizon.
+// It used to sit higher, a blue band with sky and then the dark green
+// far ground still showing under the steeples. That read as a stripe
+// floating above the bank. The feet now stand on the row above the
+// water, and the prairie painter leaves those rows alone (keepFar),
+// or it would paint the green back on top of the Charles. The mid and
+// near ground under the river stay dry.
+//
+// The clouds are cumulus: a flat cool belly, a body, and lobes with an
+// ivory cap on the top-left.
 // A single ellipse was a flat oval. Four shapes take turns so they are
 // not copies. At night every tone is pulled toward navy, or the clouds
 // would hide the stars. Nothing here is a word, a team mark, a race
@@ -45,6 +55,10 @@ const TRUNK = [92, 58, 36];
 const ROOF = [92, 48, 44];
 const LAMP = [255, 196, 120];
 const LAMP_HOT = [255, 220, 170];
+// Mud in the gaps between the blocks. Sky showing on the row above the
+// water looked like the shore was floating. Brick and trunks paint over
+// this, so the line only shows where the bank is open.
+const BANK = [92, 64, 48];
 
 const LEAVES = [WINE, BRICK, ORANGE, GOLD, BRICK_DARK];
 
@@ -53,17 +67,27 @@ const LEAVES = [WINE, BRICK, ORANGE, GOLD, BRICK_DARK];
 export const HORIZON_TILE = 640;
 const RIPPLE = 16;
 
-// How far the church feet sit above the ground line. Small on purpose.
-// A tall lift put the spires in the middle of the sky and left a field
-// of sand between the shore and the city.
-export const SHORE_LIFT = 58;
+// How far the church feet sit above the ground line. Zero puts the feet
+// on the last sky row, which is the row above the river. A lift of 58
+// held the steeples up in the sky. The water then floated under them,
+// and the dark green far ground still showed at the bank.
+export const SHORE_LIFT = 0;
 
-// The river, in pixels above the ground line. It starts just below the
-// church feet, so the towers stand on the far bank and the water is in
-// front of them. It stays in the sky picture.
-export const RIVER_BAND = { top: 54, bottom: 18 };
+// The Charles, in rows down from the horizon. This is the far-ground
+// strip the prairie used to paint dark green. boston.js sets farUntil
+// to the same number and keepFar, so the two cannot drift apart and
+// leave a green line under the water or a gap above it.
+export const RIVER_DEPTH = 20;
 
-export const LAMP_ABOVE_BASE = 66;
+export function riverRows(horizonY) {
+  return { top: horizonY, bottom: horizonY + RIVER_DEPTH - 1 };
+}
+
+// Gas lamps sit just above the tree crowns, along the bank. They used to
+// be 8px above the lifted feet. With the feet on the water, that buried
+// the lamps in the fall crowns, and the amber disappeared into the leaves.
+// 40px clears the tallest canopy and stays under the spires.
+export const LAMP_ABOVE_BASE = 40;
 
 // Irregular x, and heights that are not the same. oldNorth is the tall
 // one, and it is still a church, not a monument. A second copy of each
@@ -412,8 +436,12 @@ export function paintHorizon(pen, horizonY, light, originX = 0) {
   const width = pen.width;
   const scene0 = originX;
   const scene1 = originX + width;
-  const y0 = base - RIVER_BAND.top;
-  const y1 = base - RIVER_BAND.bottom;
+  const { top: y0, bottom: y1 } = riverRows(horizonY);
+
+  // A mud line under the whole shore, then the buildings and trees on
+  // top of it. The water is painted last and covers anything that crosses
+  // the bank, so a trunk ends at the river instead of showing through it.
+  for (let y = foot - 3; y <= foot; y += 1) pen.span(0, width - 1, y, BANK);
 
   const firstTile = Math.floor((scene0 - 80) / HORIZON_TILE);
   const lastTile = Math.floor((scene1 + 80) / HORIZON_TILE);
@@ -429,7 +457,11 @@ export function paintHorizon(pen, horizonY, light, originX = 0) {
         const scene = origin + grove.x + ox;
         const r = grove.r - (i % 2) * 4;
         paintCanopy(pen, scene - originX, foot - 6, r, scene * 17 + i);
-        paintCanopy(pen, scene - originX + 8, y1 + 10, Math.max(12, r - 6), scene * 9 + 3);
+        // The second crown used to sit below the old floating band, in
+        // the gap that became the green strip. Both crowns now meet the
+        // same bank. A lower one would land in the dry ground, or in the
+        // water, and read as a tree standing under the river.
+        paintCanopy(pen, scene - originX + 8, foot - 2, Math.max(12, r - 6), scene * 9 + 3);
       }
     }
   }

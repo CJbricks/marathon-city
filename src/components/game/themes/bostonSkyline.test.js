@@ -1,14 +1,14 @@
 // The colonial horizon, and the proof it does not turn with the city.
 //
 // The steeples are churches on the far bank, not even white spikes.
-// The water's ripple divides the tile, so a column one tile over is the
-// same blue. The view quarter never reaches this picture. Landmarks
-// still do not mirror.
+// The water is the far-ground strip, not a band floating above it. The
+// ripple divides the tile, so a column one tile over is the same blue.
+// The view quarter never reaches this picture. Landmarks still do not mirror.
 
 import { describe, expect, it } from "vitest";
 import { lightingAtMinutes } from "../../../lib/lighting";
 import { HORIZON_Y, SCENE_W, listProps, paintBackdropPixels, paintExtendedBackdropPixels } from "../pixelScene";
-import { HORIZON_TILE, LAMP_ABOVE_BASE, LAMP_XS, RIVER_BAND, SHORE_LIFT, TILE_STEEPLES } from "./bostonSkyline";
+import { HORIZON_TILE, LAMP_ABOVE_BASE, LAMP_XS, RIVER_DEPTH, SHORE_LIFT, TILE_STEEPLES, riverRows } from "./bostonSkyline";
 import { themeFor } from "./index";
 
 const noon = lightingAtMinutes(12 * 60 + 30);
@@ -66,19 +66,62 @@ describe("Boston skyline", () => {
       if (spire(at(boston, oldNorth.x, y))) ivory += 1;
     }
     expect(ivory).toBeGreaterThan(4);
-    expect(spire(at(boston, oldNorth.x + oldNorth.half + 6, stand - oldNorth.height + 8))).toBe(false);
+    // Just outside the tower. The horizon sky is warm enough that the old
+    // "not ivory" check matched it once the steeple sat lower. Same row,
+    // same dither, far from the spire: if this pixel is the sky, the
+    // spire did not grow into a wide needle.
+    const tipY = stand - oldNorth.height + 8;
+    const outside = oldNorth.x + oldNorth.half + 6;
+    expect(at(boston, outside, tipY)).toEqual(at(boston, outside % 2 === 1 ? 11 : 10, tipY));
   });
 
-  it("paints a continuous river above the ground and keeps the prairie dry", () => {
-    const y = base - Math.round((RIVER_BAND.top + RIVER_BAND.bottom) / 2);
+  it("paints the river in the far strip, on the bank, and keeps the prairie dry", () => {
+    const { top, bottom } = riverRows(HORIZON_Y);
+    const y = Math.round((top + bottom) / 2);
+    expect(themeFor("Boston").ground.keepFar).toBe(true);
+    expect(themeFor("Boston").ground.farUntil).toBe(RIVER_DEPTH);
     expect(water(at(boston, 24, y))).toBe(true);
+    expect(water(at(boston, 24, top))).toBe(true);
+    expect(water(at(boston, 24, bottom))).toBe(true);
+    // The old band floated about 36px above the ground line. That row is
+    // shore or sky now, not a second stripe of water.
+    let floated = 0;
+    for (let x = 0; x < SCENE_W; x += 1) {
+      if (water(at(boston, x, base - 36))) floated += 1;
+    }
+    expect(floated).toBe(0);
     for (let x = 8; x < 80; x += 1) {
       expect(at(boston, x, y)).toEqual(at(boston, x + HORIZON_TILE, y));
     }
+    // The row above the water is the bank: brick, mud, trunk, or leaves.
+    // Sky or a second band of water there is the gap under the old stripe.
+    let gap = 0;
+    for (let x = 0; x < SCENE_W; x += 1) {
+      const rgb = at(boston, x, top - 1);
+      const [r, g, b] = rgb;
+      if (water(rgb) || (r > 180 && g > 170 && b > 160)) gap += 1;
+    }
+    expect(gap).toBe(0);
+    expect(water(at(boston, oldNorth.x, top))).toBe(true);
     const dry = (rgb) => {
       const [r, g, b] = rgb;
       return b > r + 25 && b > 90 && g > 70;
     };
+    const farGreen = (rgb) => {
+      const [r, g, b] = rgb;
+      return g > r + 4 && g > b && r < 100 && g < 120 && b < 90;
+    };
+    let green = 0;
+    for (let row = top; row <= bottom; row += 1) {
+      for (let x = 0; x < SCENE_W; x += 8) {
+        if (farGreen(at(boston, x, row))) green += 1;
+      }
+    }
+    expect(green).toBe(0);
+    expect(dry(at(boston, 640, bottom + 2))).toBe(false);
+    expect(water(at(denver, 24, y))).toBe(false);
+    expect(water(at(austin, 24, y))).toBe(false);
+    expect(water(at(tokyo, 24, y))).toBe(false);
     let under = 0;
     for (let row = 700; row < 1000; row += 1) {
       if (dry(at(boston, 640, row))) under += 1;
@@ -148,7 +191,8 @@ describe("Boston skyline", () => {
 
   it("continues the same water past both edges of the picture", () => {
     const wide = paintExtendedBackdropPixels(noon, 0, 0, 240, 320, "Boston");
-    const y = wide.top + base - Math.round((RIVER_BAND.top + RIVER_BAND.bottom) / 2);
+    const { top, bottom } = riverRows(HORIZON_Y);
+    const y = wide.top + Math.round((top + bottom) / 2);
     let leftWet = 0;
     for (let x = 4; x < wide.left - 4; x += 1) {
       if (water(at(wide.data, x, y, wide.width))) leftWet += 1;
@@ -165,8 +209,17 @@ describe("Boston skyline", () => {
     const here = at(wide.data, wide.left + sceneX, y, wide.width);
     const across = at(wide.data, wide.left + sceneX + HORIZON_TILE, y, wide.width);
     expect(here).toEqual(across);
+    // The row under the river is prairie on both margins. Water there
+    // would be the band running off the bank, and green there would be
+    // the old strip still showing past the picture.
+    const below = wide.top + bottom + 2;
+    expect(water(at(wide.data, 8, below, wide.width))).toBe(false);
+    expect(water(at(wide.data, wide.width - 8, below, wide.width))).toBe(false);
     expect(themeFor("Boston").extendHorizon.length).toBe(4);
     expect(themeFor("Denver").extendHorizon).toBeUndefined();
+    expect(themeFor("Austin").extendHorizon).toBeUndefined();
+    expect(themeFor("Tokyo").extendHorizon).toBeUndefined();
+    expect(themeFor("Flagstaff").extendHorizon).toBeUndefined();
   });
 
   it("fills the sky above a tall phone, and leaves Denver's sky flat", () => {
