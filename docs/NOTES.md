@@ -9,6 +9,7 @@ src/lib/rules.js           The numbers. Heights, milestones, park and side-quest
 src/lib/landmarkNames.js   Real-world names for the landmark popup. One file to edit.
 src/lib/simulate.js        Pure replay. Activities in, city out. No database, no DOM.
 src/lib/replay.js          Applies the save's start date, then calls simulate.
+src/lib/payload.js         The JSON for a page load. One full city does not blank the others.
 src/lib/lighting.js        Device-clock sky, from the prototype keyframes.
 src/lib/quotes.js          Reads prototype/quotes.json for the loading screen and the plane banner.
 src/lib/raceDay.js         Local-calendar check for the saved race date.
@@ -120,6 +121,12 @@ The counter lives in `code_attempts`. A page load does not write it, and it does
 - Otherwise the handler refreshes the token if it is close to expiry, then asks Strava for activities after `last_synced_at` minus one hour. The first sync of a dated city starts at that date. The first sync of all-history starts at the beginning.
 - Rows already stored (same Strava id) are ignored. New rows are inserted. Only then is `last_synced_at` set to now. An empty pull does not move the timestamp.
 - The browser animates each new run in order: the crane moves, stories grow, a mile counter ticks, and `+1 STORY` flashes. Every 4th run longer than 5 miles then plays an 8-second plane with a random quote. Several runs play one after another. There is no webhook and no polling.
+
+## A city that runs out of lots
+
+`takeLot` in `simulate.js` throws `Out of lots` when a save needs another building and every lot is taken. `cityPayload` replays every saved city for `/api/session`, `/api/city/open`, and `/api/sync`. One throw used to reject that whole payload, so a single over-full city made all three routes fail on every device. Production did store the Strava runs (`stored N of N`) and then the rebuild threw, which is why the runs were safe and the page was not.
+
+The map size is unchanged. `rules.js` `map.blocks`, the lot order, and `takeLot` stay as they are. A follow-up can add an overflow ring of lots. Until then each save is replayed in its own try/catch. A city that throws comes back without a layout: the same id, name, theme, and run count, plus `full: true` and `error: "out_of_lots"`. Every other save in that payload still includes its built city. The routes answer 200 with that payload. Sync writes the new runs before the rebuild and does not delete them when the drawing fails. The city screen shows "THIS CITY IS FULL / MORE ROOM IS COMING SOON." Menu and Your cities still open a save that fits.
 
 ## How Strava sign-in and sync work
 

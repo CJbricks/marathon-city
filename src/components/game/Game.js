@@ -21,6 +21,10 @@
 // the grid at the current pinch). The menu and the bottom bar are not in
 // that picture. A phone that can share files opens the sheet. Any other
 // browser downloads the PNG. Closing the sheet is not an error.
+//
+// A save flagged full has no layout: the map ran out of lots. The screen
+// shows a short note instead of mounting the canvas, which would have
+// nothing to draw. Menu and Your cities still open the other saves.
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
@@ -82,6 +86,12 @@ function savesOf(payload) {
   // A cache written before named saves has a city and no id. Ignore it
   // here so Resume cannot open a slot the server does not know.
   return listed.filter((save) => save?.id);
+}
+
+// Replay refused this save, so `city` is missing. full means the map has
+// no lot left. Either way the canvas must not mount: it would sit blank.
+function cityUnavailable(payload) {
+  return Boolean(payload?.save) && !payload.city && (payload.save.full || payload.save.error);
 }
 
 function sleep(ms) {
@@ -375,6 +385,20 @@ export default function Game() {
   }, [screen]);
 
   async function playRuns(prior, fresh, nextPayload) {
+    // Why: the browser replay throws the same out-of-lots error the server
+    // just caught. Animating those runs would blank the page. Show the
+    // card instead, and keep the runs that were already stored.
+    if (cityUnavailable(nextPayload)) {
+      setFx(null);
+      setBanner("");
+      setPlaying(false);
+      playingRef.current = false;
+      setPayload(nextPayload);
+      cacheWrite(nextPayload);
+      setScreen("city");
+      setNotice("");
+      return;
+    }
     setPlaying(true);
     playingRef.current = true;
     let base = prior;
@@ -461,6 +485,11 @@ export default function Game() {
     if (fresh.length > 5) {
       setPayload(body);
       cacheWrite(body);
+      if (cityUnavailable(body)) {
+        setNotice("");
+        setScreen("city");
+        return;
+      }
       setNoticeOk(true);
       setNotice(`${fresh.length} RUNS FROM STRAVA`);
       return;
@@ -555,6 +584,7 @@ export default function Game() {
     // sharingRef blocks a second tap during the synchronous copy, before
     // React has painted the disabled button.
     if (sharingRef.current) return;
+    if (cityUnavailable(payload)) return;
     const view = viewRef.current;
     if (!view?.share) {
       setNoticeOk(false);
@@ -783,19 +813,44 @@ export default function Game() {
   }
 
   const summary = payload.city?.summary;
+  const full = cityUnavailable(payload);
   const celebrate = forceRace || isRaceDay(payload.save?.raceDate);
   const landmarks = uniqueLandmarkCount(payload.city);
   const others = saves.length > 1;
+  const milesShown = summary ? summary.totalRunMiles : (payload.save?.totalRunMiles ?? 0);
   return (
     <div className={["city-screen", themeClass(payload.save?.city)].filter(Boolean).join(" ")}>
-      {/* The save's city ("Denver" or "Austin") picks the drawings. The typed name does not. */}
-      <CityView
-        city={payload.city}
-        fx={fx}
-        celebrate={celebrate}
-        theme={payload.save?.city || "Denver"}
-        viewRef={viewRef}
-      />
+      {/* The save's city ("Denver" or "Austin") picks the drawings. The typed name does not.
+          A full city has no layout. The card uses the same pixel frame as the menu. */}
+      {full ? (
+        <div className="city-full">
+          <div className="city-full-card">
+            <p className="pixel-heading">{payload.save?.full ? "THIS CITY IS FULL" : "THIS CITY COULD NOT BE OPENED"}</p>
+            <p className="pixel-note">
+              {payload.save?.full ? "MORE ROOM IS COMING SOON." : "YOUR OTHER CITIES STILL WORK."}
+            </p>
+            <button
+              type="button"
+              className="pixel-btn"
+              onClick={() => {
+                setMenu(false);
+                setNotice("");
+                setScreen("resume");
+              }}
+            >
+              YOUR CITIES
+            </button>
+          </div>
+        </div>
+      ) : (
+        <CityView
+          city={payload.city}
+          fx={fx}
+          celebrate={celebrate}
+          theme={payload.save?.city || "Denver"}
+          viewRef={viewRef}
+        />
+      )}
       <button type="button" className="pixel-btn menu-btn" onClick={() => setMenu(true)}>
         MENU
       </button>
@@ -823,11 +878,17 @@ export default function Game() {
         </p>
       ) : null}
       <footer className="hud">
-        <span className="hud-left">{summary ? `${summary.totalRunMiles} MI` : "0 MI"}</span>
+        <span className="hud-left">{`${milesShown} MI`}</span>
         <span className="hud-name">{payload.save?.name || "DENVER"}</span>
         <span className="hud-right">
-          <span>{summary ? `${payload.city.buildings.length} BLDG` : "0 BLDG"}</span>
-          <span>{`${landmarks} LANDMARKS`}</span>
+          {full ? (
+            <span>FULL</span>
+          ) : (
+            <>
+              <span>{summary ? `${payload.city.buildings.length} BLDG` : "0 BLDG"}</span>
+              <span>{`${landmarks} LANDMARKS`}</span>
+            </>
+          )}
         </span>
       </footer>
       {menu ? (
@@ -840,7 +901,7 @@ export default function Game() {
           <button type="button" className="pixel-btn gold" disabled={playing} onClick={() => { setMenu(false); logRun(); }}>
             LOG RUN
           </button>
-          <button type="button" className="pixel-btn" disabled={sharing} onClick={shareMyCity}>
+          <button type="button" className="pixel-btn" disabled={sharing || full} onClick={shareMyCity}>
             SHARE MY CITY
           </button>
           <button type="button" className="pixel-btn" onClick={() => { setMenu(false); setNotice(""); setScreen("title"); }}>

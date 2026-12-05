@@ -1,0 +1,116 @@
+// One save can need more buildings than the map has lots. cityPayload
+// replays every save. This test checks that the over-full one is flagged
+// and left without a layout, and that the saves around it still build.
+// The map size is the real one. Nothing here grows map.blocks.
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getStore, resetStoreCache } from "./db.js";
+import { cityPayload } from "./payload.js";
+
+let dir;
+let errors;
+
+const run = (id, miles, date = "2020-01-01") => ({
+  stravaId: id,
+  type: "Run",
+  date,
+  miles,
+  seconds: miles * 600,
+  title: id,
+  seq: 1,
+});
+
+beforeEach(async () => {
+  delete process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL_UNPOOLED;
+  dir = await mkdtemp(path.join(tmpdir(), "mc-payload-"));
+  process.env.CITY_STORE_PATH = path.join(dir, "store.json");
+  resetStoreCache();
+  errors = vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  errors.mockRestore();
+  resetStoreCache();
+  delete process.env.CITY_STORE_PATH;
+  await rm(dir, { recursive: true, force: true });
+});
+
+// 5000 miles is past every lot even if each building is the tallest type.
+// The real rules decide that. This test does not stub the map.
+const OVERFLOW_MILES = 5000;
+
+describe("a city with more buildings than lots", () => {
+  async function seed() {
+    const store = getStore();
+    await store.ensureUser("runner");
+    const easy = await store.createSave("runner", { name: "Easy", city: "Denver", startMode: "all" });
+    await store.addActivities("runner", easy.id, [run("easy", 3, "2024-03-01")]);
+    const packed = await store.createSave("runner", { name: "Packed", city: "Austin", startMode: "all" });
+    await store.addActivities("runner", packed.id, [run("packed", OVERFLOW_MILES, "2020-01-01")]);
+    const later = await store.createSave("runner", { name: "Later", city: "Boston", startMode: "all" });
+    await store.addActivities("runner", later.id, [run("later", 4, "2024-04-02")]);
+    return { store, easy, packed, later };
+  }
+
+  it("builds the other saves and flags the one that does not fit", async () => {
+    const { store, easy, packed, later } = await seed();
+    const body = await cityPayload("runner");
+
+    expect(body.save.name).toBe("Later");
+    expect(body.save.full).toBeUndefined();
+    expect(body.city.buildings.length).toBeGreaterThan(0);
+    expect(body.city.summary.totalRunMiles).toBe(4);
+    expect(body.activities).toHaveLength(1);
+
+    const byName = Object.fromEntries(body.saves.map((save) => [save.name, save]));
+    expect(byName.Easy).toMatchObject({ id: easy.id, city: "Denver", totalRunMiles: 3 });
+    expect(byName.Easy.buildings).toBeGreaterThan(0);
+    expect(byName.Easy.full).toBeUndefined();
+    expect(byName.Later).toMatchObject({ id: later.id, city: "Boston", totalRunMiles: 4 });
+    expect(byName.Later.buildings).toBeGreaterThan(0);
+
+    expect(byName.Packed).toMatchObject({
+      id: packed.id,
+      name: "Packed",
+      city: "Austin",
+      runs: 1,
+      totalRunMiles: OVERFLOW_MILES,
+      full: true,
+      error: "out_of_lots",
+    });
+    expect(byName.Packed.buildings).toBeUndefined();
+    expect(await store.listActivities(packed.id)).toHaveLength(1);
+    expect(errors).toHaveBeenCalledWith("city replay failed", packed.id, expect.any(Error));
+  });
+
+  it("flags the opened city and still returns the saves that fit", async () => {
+    const { store, packed } = await seed();
+    await store.setActive("runner", packed.id);
+    const body = await cityPayload("runner");
+
+    expect(body.save).toMatchObject({
+      id: packed.id,
+      name: "Packed",
+      city: "Austin",
+      runs: 1,
+      totalRunMiles: OVERFLOW_MILES,
+      full: true,
+      error: "out_of_lots",
+    });
+    expect(body.save.ownerId).toBeUndefined();
+    expect(body.city).toBeNull();
+    expect(body.activities).toHaveLength(1);
+    expect(body.activities[0].miles).toBe(OVERFLOW_MILES);
+
+    const others = body.saves.filter((save) => save.id !== packed.id);
+    expect(others).toHaveLength(2);
+    for (const save of others) {
+      expect(save.buildings).toBeGreaterThan(0);
+      expect(save.full).toBeUndefined();
+      expect(save.error).toBeUndefined();
+    }
+  });
+});

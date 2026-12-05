@@ -8,10 +8,20 @@
 // another phone can type to open this same city. `records` is the medal:
 // cached best efforts inside this city's date window. This file does not
 // call Strava. A missing effort stays missing until the medal asks.
+//
+// A save can hold more buildings than the map has lots. replay() then
+// throws from takeLot ("Out of lots"). That throw used to leave this
+// function, so /api/session, /api/city/open, and /api/sync all failed on
+// every device: this one payload replays every saved city, and one throw
+// stopped the loop. Each save is replayed on its own. The one that does
+// not fit comes back with its id, name, theme, and run count, plus
+// `full: true` and `error: "out_of_lots"`, and without a layout. The other
+// cities still build. The runs stay in the store. Map size is not changed
+// here. A later change can add lots. See docs/NOTES.md.
 
 import { getStore, storageKind } from "./db.js";
 import { cachedRecords } from "./effortFill.js";
-import { replay, utcToday, visibleActivities } from "./replay.js";
+import { isRunActivity, replay, utcToday, visibleActivities } from "./replay.js";
 import { stravaConfigured } from "./strava.js";
 
 // The page needs the city, not which account owns the row. ownerId stays
@@ -22,10 +32,80 @@ function forClient(save) {
   return rest;
 }
 
+function isOutOfLots(error) {
+  return /out of lots/i.test(error?.message || "");
+}
+
+function failureFlags(error) {
+  if (isOutOfLots(error)) return { full: true, error: "out_of_lots" };
+  return { full: false, error: "replay_failed" };
+}
+
+// Miles for the resume line when there is no layout to read them from.
+// Hundredths match the simulator, so 2.5 stays 2.5.
+function countRuns(activities) {
+  let runs = 0;
+  let miles = 0;
+  for (const activity of activities || []) {
+    if (!isRunActivity(activity)) continue;
+    runs += 1;
+    miles += Number(activity.miles) || 0;
+  }
+  return { runs, totalRunMiles: Math.round(miles * 100) / 100 };
+}
+
+function baseSummary(save, active) {
+  return {
+    id: save.id,
+    name: save.name,
+    slot: save.slot,
+    city: save.city,
+    startMode: save.startMode,
+    startDate: save.startDate,
+    demo: Boolean(save.demo),
+    code: save.code || null,
+    active: Boolean(active),
+  };
+}
+
 async function replaySave(store, save, asOf) {
   const stored = await store.listActivities(save.id);
   const activities = visibleActivities(stored, save);
-  return { activities, city: replay(activities, save, asOf) };
+  // Why: takeLot throws when this save needs another building and every
+  // lot is already taken. That used to reject the whole payload, so a
+  // city that still fits would not load either. The runs were already
+  // read above, so the count does not depend on the drawing.
+  try {
+    return { activities, city: replay(activities, save, asOf), failed: null };
+  } catch (error) {
+    console.error("city replay failed", save.id, error);
+    return { activities, city: null, failed: error };
+  }
+}
+
+function summarize(save, played, active) {
+  const summary = baseSummary(save, active);
+  if (!played.failed) {
+    return {
+      ...summary,
+      totalRunMiles: played.city.summary.totalRunMiles,
+      buildings: played.city.buildings.length,
+    };
+  }
+  const stats = countRuns(played.activities);
+  return {
+    ...summary,
+    totalRunMiles: stats.totalRunMiles,
+    runs: stats.runs,
+    ...failureFlags(played.failed),
+  };
+}
+
+function presentSave(save, played) {
+  const client = forClient(save);
+  if (!client || !played?.failed) return client;
+  const stats = countRuns(played.activities);
+  return { ...client, ...failureFlags(played.failed), runs: stats.runs, totalRunMiles: stats.totalRunMiles };
 }
 
 export async function cityPayload(userId) {
@@ -37,6 +117,7 @@ export async function cityPayload(userId) {
   const playing = await store.getSave(userId);
   const asOf = utcToday();
   let active = null;
+  let activePlayed = null;
   let activeActivities = [];
   let activeCity = null;
   const summaries = [];
@@ -45,26 +126,16 @@ export async function cityPayload(userId) {
     const onScreen = playing ? save.id === playing.id : save.active;
     if (onScreen) {
       active = save;
+      activePlayed = played;
       activeActivities = played.activities;
       activeCity = played.city;
     }
-    summaries.push({
-      id: save.id,
-      name: save.name,
-      slot: save.slot,
-      city: save.city,
-      startMode: save.startMode,
-      startDate: save.startDate,
-      demo: Boolean(save.demo),
-      code: save.code || null,
-      totalRunMiles: played.city.summary.totalRunMiles,
-      buildings: played.city.buildings.length,
-      active: playing ? save.id === playing.id : Boolean(save.active),
-    });
+    summaries.push(summarize(save, played, onScreen));
   }
   if (playing && !active) {
     const played = await replaySave(store, playing, asOf);
     active = playing;
+    activePlayed = played;
     activeActivities = played.activities;
     activeCity = played.city;
   }
@@ -75,12 +146,78 @@ export async function cityPayload(userId) {
     ? await cachedRecords(store, activeActivities, active, asOf)
     : { rows: [], pending: false, runs: 0, cached: 0 };
   return {
-    save: forClient(active),
+    save: presentSave(active, activePlayed),
     saves: summaries,
     activities: activeActivities,
     city: activeCity,
     asOf,
     records,
+    connected: Boolean(tokens),
+    stravaConfigured: stravaConfigured(),
+    storage: storageKind(),
+  };
+}
+
+// A route uses this when cityPayload itself throws after the runs are
+// already stored. It lists the saves and counts runs. It does not replay,
+// so the same out-of-lots error cannot fire again, and it does not delete
+// activities. The city on screen is flagged. The others stay in the list.
+export async function degradedCityPayload(userId, error) {
+  const flags = failureFlags(error);
+  const store = getStore();
+  let listed = [];
+  let playing = null;
+  let tokens = null;
+  try {
+    await store.ensureUser(userId);
+    listed = await store.listSaves(userId);
+    playing = await store.getSave(userId);
+    tokens = await store.getTokens(userId);
+  } catch (listError) {
+    console.error("city payload fallback could not read saves", userId, listError);
+  }
+  const summaries = [];
+  let active = null;
+  let activeActivities = [];
+  for (const save of listed) {
+    let activities = [];
+    try {
+      activities = visibleActivities(await store.listActivities(save.id), save);
+    } catch (listError) {
+      console.error("city payload fallback could not count runs", save.id, listError);
+    }
+    const onScreen = playing ? save.id === playing.id : save.active;
+    const stats = countRuns(activities);
+    summaries.push({
+      ...baseSummary(save, onScreen),
+      totalRunMiles: stats.totalRunMiles,
+      runs: stats.runs,
+      ...(onScreen ? flags : {}),
+    });
+    if (onScreen) {
+      active = save;
+      activeActivities = activities;
+    }
+  }
+  if (playing && !active) {
+    active = playing;
+    try {
+      activeActivities = visibleActivities(await store.listActivities(playing.id), playing);
+    } catch (listError) {
+      console.error("city payload fallback could not count runs", playing.id, listError);
+    }
+  }
+  const stats = countRuns(activeActivities);
+  const client = active
+    ? { ...forClient(active), ...flags, runs: stats.runs, totalRunMiles: stats.totalRunMiles }
+    : null;
+  return {
+    save: client,
+    saves: summaries,
+    activities: activeActivities,
+    city: null,
+    asOf: utcToday(),
+    records: { rows: [], pending: false, runs: stats.runs, cached: 0 },
     connected: Boolean(tokens),
     stravaConfigured: stravaConfigured(),
     storage: storageKind(),
