@@ -129,6 +129,25 @@ describe("simulate", () => {
     expect(out.landmarks.find((l) => l.key === "cathedral")).toBeUndefined();
   });
 
+  it("keeps a city that fits on the same lots it had before rings existed", () => {
+    // Frozen from the replay before rings were appended. Same runs, same
+    // squares. A bigger map.blocks would move every one of these.
+    const baseline = JSON.parse(readFileSync(join(root, "src/lib/underCapacityLayout.json"), "utf8"));
+    expect(city.buildings.map((b) => [b.id, b.type, b.x, b.y, b.ring])).toEqual(baseline.buildings);
+    expect(city.landmarks.map((l) => [l.key, l.x, l.y])).toEqual(baseline.landmarks);
+    expect(city.parks.map((p) => [p.name, p.x, p.y])).toEqual(baseline.parks);
+    expect(city.map).toMatchObject({
+      tiles: 22,
+      center: 11,
+      blocks: 7,
+      u0: 0,
+      v0: 0,
+      u1: 22,
+      v1: 22,
+      rings: 0,
+    });
+  });
+
   it("keeps the unlock run on an unfinished capitol and the finish run once it is done", () => {
     const open = { ...rules, asOfDate: "2022-06-01", map: wideMap };
     const started = simulate(runs(10, 25), open);
@@ -356,5 +375,61 @@ describe("pedestrians", () => {
     ]);
     expect(out.pedestrians.count).toBe(200);
     expect(out.pedestrians.count).toBeGreaterThan(rules.pedestrians.maxAnimated);
+  });
+});
+
+function dailyRuns(miles, count) {
+  const start = Date.UTC(2010, 0, 1);
+  return Array.from({ length: count }, (_, i) => {
+    const date = new Date(start + i * 86400000).toISOString().slice(0, 10);
+    return {
+      type: "Run",
+      date,
+      miles,
+      seconds: Math.round(miles * 600),
+      seq: i,
+      stravaId: `ov${i}`,
+    };
+  });
+}
+
+describe("lots past the square", () => {
+  // More runs than the free lots in the 7×7 square. Real rules, so the
+  // core is still towers and the spill is the outer ring.
+  const input = dailyRuns(8, 220);
+  const open = { ...rules, asOfDate: "2099-01-01" };
+
+  it("builds the extra buildings on a ring and does not throw", () => {
+    const out = simulate(input, open);
+    const tiles = out.map.tiles;
+    const outside = out.buildings.filter((b) => b.x < 0 || b.y < 0 || b.x >= tiles || b.y >= tiles);
+    expect(outside.length).toBeGreaterThan(0);
+    expect(out.map).toMatchObject({ tiles: 22, center: 11, blocks: 7 });
+    expect(out.map.u0).toBeLessThan(0);
+    expect(out.map.v0).toBeLessThan(0);
+    expect(out.map.u1).toBeGreaterThan(tiles);
+    expect(out.map.v1).toBeGreaterThan(tiles);
+    expect(out.map.rings).toBeGreaterThan(0);
+    const center = out.map.center;
+    const dist = (b) => Math.hypot(b.x + 0.5 - center, b.y + 0.5 - center);
+    for (const b of outside) {
+      expect(b.x).toBeGreaterThanOrEqual(out.map.u0);
+      expect(b.y).toBeGreaterThanOrEqual(out.map.v0);
+      expect(b.x).toBeLessThan(out.map.u1);
+      expect(b.y).toBeLessThan(out.map.v1);
+      expect(b.ring).toBe("outer");
+    }
+    for (let i = 1; i < outside.length; i += 1) {
+      expect(dist(outside[i])).toBeGreaterThanOrEqual(dist(outside[i - 1]) - 1e-9);
+    }
+  });
+
+  it("paints the same ring again from the same runs", () => {
+    const first = simulate(input, open);
+    const second = simulate(input, open);
+    expect(second).toEqual(first);
+    expect(second.buildings.map((b) => [b.x, b.y, b.type])).toEqual(
+      first.buildings.map((b) => [b.x, b.y, b.type]),
+    );
   });
 });

@@ -9,6 +9,11 @@
 // drawn at the turned cell, and the lane dashes follow that same turn,
 // so a car on the rotated road is still on asphalt. Quarter 0 uses the
 // original coordinates and the original flat dashes.
+//
+// map.u0, v0, u1, v1 are the painted square. They are 0 and tiles until
+// a ring is added. The lip is drawn on that outer edge, so a bigger city
+// still sits on the ground. The turn still uses map.tiles as the center,
+// not the ring, so the original blocks spin in place.
 
 import { hex, mul } from "./pixelPen";
 import { rotateGridPoint, rotateLot } from "./rotation";
@@ -35,9 +40,28 @@ function dashLine(pen, a, b, color, thick) {
   }
 }
 
+// A negative tile is a road on the same every-third-tile rule. For a
+// tile that is already 0 or more, this is the same test as `n % period`.
+function axisRoad(n, period) {
+  if (n >= 0) return n % period === 0;
+  return ((n % period) + period) % period === 0;
+}
+
+// JavaScript's % keeps the sign of the left side, so a lot at u = -2
+// would look up grass[-1] and the paint would throw. The original square
+// is never negative, so those lawns stay on the same color.
+function posMod(n, m) {
+  if (n >= 0) return n % m;
+  return ((n % m) + m) % m;
+}
+
 export function drawStreets(pen, city, theme, ambient, night) {
   const tiles = city.map.tiles;
   const period = city.map.period;
+  const u0 = Number.isFinite(city.map.u0) ? city.map.u0 : 0;
+  const v0 = Number.isFinite(city.map.v0) ? city.map.v0 : 0;
+  const u1 = Number.isFinite(city.map.u1) ? city.map.u1 : tiles;
+  const v1 = Number.isFinite(city.map.v1) ? city.map.v1 : tiles;
   const quarter = city.viewQuarter || 0;
   // The lip under the near edge stays on the camera side at every
   // quarter. It is what keeps the city from looking like it floats.
@@ -62,22 +86,24 @@ export function drawStreets(pen, city, theme, ambient, night) {
   // The front lip of the diamond. Two faces, so the city sits on the
   // prairie instead of floating. The drop is 20 picture pixels, double
   // the old 10, so the lip stays the same thickness on a phone.
+  // On the original map u0 and v0 are 0 and u1 and v1 are tiles, so these
+  // two faces are the lip the city has always had.
   pen.fillPoly(
-    [project(0, tiles, 0), project(tiles, tiles, 0), project(tiles, tiles, -20), project(0, tiles, -20)],
+    [project(u0, v1, 0), project(u1, v1, 0), project(u1, v1, -20), project(u0, v1, -20)],
     skirt[0],
   );
   pen.fillPoly(
-    [project(tiles, tiles, 0), project(tiles, 0, 0), project(tiles, 0, -20), project(tiles, tiles, -20)],
+    [project(u1, v1, 0), project(u1, v0, 0), project(u1, v0, -20), project(u1, v1, -20)],
     skirt[1],
   );
 
-  for (let v = 0; v < tiles; v += 1) {
-    for (let u = 0; u < tiles; u += 1) {
-      const roadU = u % period === 0;
-      const roadV = v % period === 0;
+  for (let v = v0; v < v1; v += 1) {
+    for (let u = u0; u < u1; u += 1) {
+      const roadU = axisRoad(u, period);
+      const roadV = axisRoad(v, period);
       const [cu, cv] = cell(u, v);
       if (!roadU && !roadV) {
-        const lawn = grass[(u * 3 + v) % grass.length];
+        const lawn = grass[posMod(u * 3 + v, grass.length)];
         pen.diamond(cu, cv, lawn);
         // A couple of darker tufts so an empty lot is not one flat color
         // once you zoom in. They are one pixel, so they disappear into
@@ -109,7 +135,7 @@ export function drawStreets(pen, city, theme, ambient, night) {
         mark(u + 0.32, v + 0.5, u + 0.68, v + 0.5, dash, true);
       } else if (!intersection && roadU) {
         mark(u + 0.5, v + 0.32, u + 0.5, v + 0.68, dash, true);
-      } else if (u > 0 && v > 0 && u < tiles - 1 && v < tiles - 1) {
+      } else if (u > u0 && v > v0 && u < u1 - 1 && v < v1 - 1) {
         // Short pale stripes, not a solid white X. A solid mark turned
         // the whole intersection into a bright blob at phone size.
         for (let s = 0; s < 3; s += 1) {

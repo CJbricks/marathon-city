@@ -941,3 +941,28 @@ describe("mover occlusion", () => {
     expect(downTheStreet).toBe(false);
   });
 });
+
+describe("an outer ring", () => {
+  const ring = {
+    map: { tiles: 22, period: 3, u0: -3, v0: -3, u1: 25, v1: 25 },
+    buildings: [{ id: 1, type: "rowhouse", x: -2, y: 11, status: "complete", targetStories: 2, storiesBuilt: 2, variant: 1 }],
+    landmarks: [],
+    parks: [],
+    sideQuests: [],
+  };
+
+  it("paints the new streets for every theme", () => {
+    const light = lightingAtMinutes(12 * 60);
+    for (const theme of ["Denver", "Austin", "Tokyo", "Flagstaff", "Boston"]) {
+      const ground = paintGroundPixels(ring, light, { theme });
+      const frame = ground.length / 4;
+      expect(frame).toBeGreaterThan(SCENE_W * SCENE_H);
+      let opaque = 0;
+      for (let i = 3; i < ground.length; i += 4) if (ground[i] === 255) opaque += 1;
+      expect(opaque).toBeGreaterThan(1000);
+      const house = paintPropPixels(listProps(ring)[0], light, theme, ring.map);
+      expect(house).not.toBeNull();
+      expect(house.w).toBeGreaterThan(8);
+    }
+  });
+});

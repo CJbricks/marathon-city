@@ -7,7 +7,7 @@ The game rules (one story per mile, landmarks, parks, side quests) are in the [R
 ```
 src/lib/rules.js           The numbers. Heights, milestones, park and side-quest thresholds.
 src/lib/landmarkNames.js   Real-world names for the landmark popup. One file to edit.
-src/lib/simulate.js        Pure replay. Activities in, city out. No database, no DOM.
+src/lib/simulate.js        Pure replay. Activities in, city out. No database, no DOM. A full square grows rings instead of moving buildings.
 src/lib/replay.js          Applies the save's start date, then calls simulate.
 src/lib/payload.js         The JSON for a page load. One full city does not blank the others.
 src/lib/lighting.js        Device-clock sky, from the prototype keyframes.
@@ -198,6 +198,20 @@ Limits live in the same file. `buildingTypes.museum.perCity` is how many museums
 Then run `npm test`. The demo-log test checks 704.95 miles, exactly 3 cathedrals, 1 capitol, and at most 10 museums. The same replay keeps the three walk quests, adds Coors Field and Ball Arena from the sample rides, leaves Empower Field and the half-marathon landmarks off (no 50-mile ride year, no 13.1 mile run), and leaves transit empty. It also expects 36 streak vehicles and 207 pedestrians. Another test checks 1000 miles gives 5 cathedrals, and that `max: 2` holds them there. Trail, half, full, and ultra tests check Cherry Creek Trail at 13.1 miles, the bear at 26.2, a bike route at 26.3, and an empty skyline for weight sessions. Ride tests check the 10 / 25 / 50 ladder, including gravel, mountain, e-bike, and virtual rides. Two replays of the same log must still match, and a partial mile still carries onto the next run. Cathedrals take lots when they unlock, so building coordinates are not identical to `prototype/city.json`.
 
 The live city is not stored as pixels. It is rebuilt from the activity rows on each visit. Change the rules, and the next page load rebuilds every save from those rows.
+
+## When a city runs out of lots
+
+The map in `rules.js` is 7 blocks by 7 blocks. Each block is 2 lots and a road, so the square is 22 tiles on a side and holds 196 lots. Eleven side-quest blocks and the civic block are reserved. A building, a park, or a landmark can use about 148 of the rest. Those lots are sorted by distance from the center of the square. The closest empty lot is the next building.
+
+Growing `map.blocks` would make a bigger square and a new center. Every lot would be ranked again. A city that fits today would come back with every building on a different square. The runs did not change. The picture would.
+
+`takeLot` in `src/lib/simulate.js` does not do that. When the ranked list is empty it appends a ring of lots around the same square, then another ring if that one fills up. The new lots use the same road spacing (every third tile is a street) and the same sort: closest to the old center first, then the angle. `map.blocks`, `map.tiles`, and `map.center` stay put. `map.u0`, `map.v0`, `map.u1`, and `map.v1` say how far the painted grid reaches. They are 0 and 22 when nothing spilled. `map.rings` is how many rings were added. It is 0 for a city that still fits, and that city's lots match the layout from before rings existed (`src/lib/underCapacityLayout.json`).
+
+The painter reads that span. The far corner of a ring is shifted down so it sits on the prairie, just under the horizon, instead of in the sky. The streets, the grass, and the lip under the diamond grow with the ring. The opening camera fits that bigger diamond on a phone and on a desktop window. Denver, Austin, Tokyo, Flagstaff, and Boston keep their own colors, horizons, and buildings. A city that still fits in the original square is the same 1280×1000 picture as before.
+
+If the ring is so large the picture would pass 4096 pixels on a side, the pen draws it smaller and the sprite is scaled back onto the lots. The buildings are still on the ground. They are a little chunkier when you zoom in.
+
+`payload.js` still catches a replay that throws, one save at a time. A city that only needed more room is not an error anymore, so it loads. If some other replay failure happens, that one save is flagged and the others still build. The "THIS CITY IS FULL" card is that flag. It is not what a ring looks like.
 
 ## Art system
 

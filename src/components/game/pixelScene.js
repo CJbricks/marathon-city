@@ -17,6 +17,11 @@
 // in that picture is clear. CityView keeps the backdrop still and moves
 // only the grid.
 //
+// A ring past the 22-tile square paints into a larger ground picture.
+// The far corner is shifted onto the prairie first (frameForMap), so the
+// new lots are not drawn in the sky. A city that still fits skips that
+// and keeps the 1280×1000 buffer.
+//
 // Cars, pedestrians, dust, and the crane are not in this picture. They
 // move every frame, so CityView draws them on top and leaves them out
 // of sceneSignature.
@@ -29,7 +34,7 @@
 
 import { createPen, hex, mix, mul, rng } from "./pixelPen";
 import { mirrorBuildingSprite } from "./rotation";
-import { HORIZON_Y, SCENE_H, SCENE_W } from "./sceneLayout";
+import { HORIZON_Y, SCENE_H, SCENE_W, frameForMap, withProjectFrame } from "./sceneLayout";
 import { drawStreets } from "./streets";
 import { themeFor } from "./themes";
 
@@ -230,13 +235,22 @@ function paintLots(pen, city, light, theme) {
   for (const item of items) item.draw();
 }
 
+function penFor(frame) {
+  const data = new Uint8ClampedArray(frame.width * frame.height * 4);
+  const space = frame.standard ? undefined : { minX: frame.minX, minY: frame.minY, scale: frame.drawScale };
+  return { data, pen: createPen(data, frame.width, frame.height, space) };
+}
+
 export function paintScenePixels(city, light, options = {}) {
   const theme = themeFor(options.theme || city.theme || "Denver");
-  const data = new Uint8ClampedArray(SCENE_W * SCENE_H * 4);
-  const pen = createPen(data, SCENE_W, SCENE_H);
-  if (!options.gridOnly) skyAndLand(pen, light, theme);
-  paintLots(pen, city, light, theme);
-  return data;
+  const frame = frameForMap(city?.map);
+  const draw = () => {
+    const { data, pen } = penFor(frame);
+    if (!options.gridOnly) skyAndLand(pen, light, theme);
+    paintLots(pen, city, light, theme);
+    return data;
+  };
+  return frame.standard ? draw() : withProjectFrame(frame, draw);
 }
 
 // Streets, lawns, and the lip under the diamond. No buildings. This picture
@@ -244,10 +258,15 @@ export function paintScenePixels(city, light, options = {}) {
 // a car can cover the car.
 export function paintGroundPixels(city, light, options = {}) {
   const theme = themeFor(options.theme || city.theme || "Denver");
-  const data = new Uint8ClampedArray(SCENE_W * SCENE_H * 4);
-  const pen = createPen(data, SCENE_W, SCENE_H);
-  paintFloor(pen, city, light, theme);
-  return data;
+  const frame = frameForMap(city?.map);
+  const draw = () => {
+    const { data, pen } = penFor(frame);
+    paintFloor(pen, city, light, theme);
+    return data;
+  };
+  // The standard frame does not move project(). Skipping the wrapper
+  // keeps a city that fits on the same pixels as the 1280×1000 picture.
+  return frame.standard ? draw() : withProjectFrame(frame, draw);
 }
 
 // How far in front something is. Larger means closer to the camera, and
@@ -266,11 +285,17 @@ export function propDepth(x, y, span = 1) {
 // One graphics object per whole number of depth. A car at 20.4 is drawn
 // in bucket 20, whose zIndex sits after a building at 20 and before a
 // building at 21. 64 covers the 22-tile map with room for a 2-lot quest.
+// A ring can sit at a negative u+v (the far side) or past 64 (the near
+// side). The index is still the floored depth, so the half-step in front
+// of a building stays the same. CityView makes a bucket when the index
+// falls outside the original 64.
 export const DEPTH_BUCKETS = 64;
+export const DEPTH_MIN = -512;
+export const DEPTH_MAX = 1024;
 
 export function bucketIndex(depth) {
   if (!Number.isFinite(depth)) return 0;
-  return Math.max(0, Math.min(DEPTH_BUCKETS - 1, Math.floor(depth)));
+  return Math.max(DEPTH_MIN, Math.min(DEPTH_MAX, Math.floor(depth)));
 }
 
 // The things that can stand in front of a car: buildings, landmarks,
@@ -338,32 +363,50 @@ export function listProps(city) {
 // drew, so cutting 100 buildings out does not mean wiping a 1280×1000
 // picture 100 times.
 let scratchPen = null;
-function propPen() {
-  if (!scratchPen) {
-    scratchPen = createPen(new Uint8ClampedArray(SCENE_W * SCENE_H * 4), SCENE_W, SCENE_H);
+let scratchKey = "";
+function propPen(frame) {
+  const key = frame.standard ? "base" : `${frame.width}x${frame.height}:${frame.minX},${frame.minY},${frame.drawScale}`;
+  if (!scratchPen || scratchKey !== key) {
+    scratchKey = key;
+    const space = frame.standard ? undefined : { minX: frame.minX, minY: frame.minY, scale: frame.drawScale };
+    scratchPen = createPen(new Uint8ClampedArray(frame.width * frame.height * 4), frame.width, frame.height, space);
   }
   return scratchPen;
 }
 
-export function paintPropPixels(prop, light, themeName = "Denver") {
+export function paintPropPixels(prop, light, themeName = "Denver", map) {
   const theme = themeFor(themeName);
-  const pen = propPen();
-  const ambient = light.ambient.map((v) => Math.max(0.25, Math.min(1.15, v)));
-  const night = light.windowLight > 0.35;
-  prop.draw(pen, theme, ambient, night);
-  const rect = pen.dirtyRect();
-  if (!rect) {
+  const frame = frameForMap(map);
+  const draw = () => {
+    const pen = propPen(frame);
+    const ambient = light.ambient.map((v) => Math.max(0.25, Math.min(1.15, v)));
+    const night = light.windowLight > 0.35;
+    prop.draw(pen, theme, ambient, night);
+    const rect = pen.dirtyRect();
+    if (!rect) {
+      pen.clearDirty();
+      return null;
+    }
+    const copy = new Uint8ClampedArray(rect.w * rect.h * 4);
+    const { data, width } = pen;
+    for (let row = 0; row < rect.h; row += 1) {
+      const src = ((rect.y + row) * width + rect.x) * 4;
+      copy.set(data.subarray(src, src + rect.w * 4), row * rect.w * 4);
+    }
     pen.clearDirty();
-    return null;
-  }
-  const copy = new Uint8ClampedArray(rect.w * rect.h * 4);
-  const { data, width } = pen;
-  for (let row = 0; row < rect.h; row += 1) {
-    const src = ((rect.y + row) * width + rect.x) * 4;
-    copy.set(data.subarray(src, src + rect.w * 4), row * rect.w * 4);
-  }
-  pen.clearDirty();
-  return { x: rect.x, y: rect.y, w: rect.w, h: rect.h, data: copy };
+    // The crop is in scene pixels so the sprite sits on the same lot as
+    // the ground. A standard city has min 0 and scale 1, so this is the
+    // buffer rectangle the painter has always returned.
+    const scale = frame.drawScale || 1;
+    return {
+      x: frame.minX + rect.x / scale,
+      y: frame.minY + rect.y / scale,
+      w: rect.w,
+      h: rect.h,
+      data: copy,
+    };
+  };
+  return frame.standard ? draw() : withProjectFrame(frame, draw);
 }
 
 export function paintBackdropPixels(light, themeName = "Denver") {
@@ -471,7 +514,8 @@ export function paintExtendedBackdrop(light, extraTop, extraBottom, extraLeft, e
 }
 
 export function paintScene(city, light, options = {}) {
-  return canvasFrom(paintScenePixels(city, light, options), SCENE_W, SCENE_H);
+  const frame = frameForMap(city?.map);
+  return canvasFrom(paintScenePixels(city, light, options), frame.width, frame.height);
 }
 
 export function sceneSignature(city, phase, themeName = "Denver") {
