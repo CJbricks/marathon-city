@@ -4,7 +4,9 @@
 // that stays put. The lots and buildings are a second texture, and only
 // that one follows a drag or a pinch. Both start at the size from
 // gridFit.js: the whole 1280×1000 picture fits inside the view, so a tall
-// phone does not zoom the diamond off the sides. Pinching in past 1× snaps
+// phone does not zoom the diamond off the sides. A city with a ring past
+// that square fits the bigger diamond instead, on a phone and on a desktop
+// window, so the outer lots are not cut off. Pinching in past 1× snaps
 // to 1, 2, 3… so the pixels stay square. Each snap keeps the picture pixel
 // between the fingers under the fingers, then clamps the pan so the diamond
 // cannot leave the screen. Zooming back to the opening fit recenters it.
@@ -66,9 +68,9 @@ import {
   rotateLot,
   storeQuarter,
 } from "./rotation";
-import { MAP_TILES } from "./sceneLayout";
+import { MAP_TILES, frameForMap, withProjectFrame } from "./sceneLayout";
 import { themeFor } from "./themes";
-import { CITY_BOUNDS, bostonOpening, clampCityPan, gridPlacement, placeZoom, stepZoom } from "./gridFit";
+import { CITY_BOUNDS, bostonOpening, clampCityPan, fitCityBounds, gridPlacement, placeZoom, stepZoom } from "./gridFit";
 import { drawFlyover } from "./planeBanner";
 import { CONFETTI, drawCrane, drawParade, drawPopulation, drawTransitMarks, drawTransitMovers } from "./overlaySprites";
 import {
@@ -326,13 +328,19 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
       const marks = new Graphics();
       marks.zIndex = 0.25;
       depth.addChild(marks);
-      const buckets = [];
-      for (let i = 0; i < DEPTH_BUCKETS; i += 1) {
+      // 0..63 is the original map. A ring can need a negative depth (the
+      // far side) or one past 63 (the near side). Those buckets are made
+      // the first time a car asks for them. The zIndex is still the
+      // floored depth plus a half, so a tower in front still covers the car.
+      const buckets = new Map();
+      const makeBucket = (i) => {
         const g = new Graphics();
         g.zIndex = i + 0.5;
         depth.addChild(g);
-        buckets.push(g);
-      }
+        buckets.set(i, g);
+        return g;
+      };
+      for (let i = 0; i < DEPTH_BUCKETS; i += 1) makeBucket(i);
       // The crane and the dust share one object so they stay on the lot
       // that is going up, just in front of that building.
       const siteFx = new Graphics();
@@ -346,8 +354,10 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
       const usedBuckets = new Set();
       const layerFor = (key) => {
         const i = bucketIndex(key);
+        let g = buckets.get(i);
+        if (!g) g = makeBucket(i);
         usedBuckets.add(i);
-        return buckets[i];
+        return g;
       };
       const screenFx = new Graphics();
       application.stage.addChild(fill, backdrop, world, screenFx);
@@ -365,11 +375,21 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
       // Boston opens on the diamond, not on the whole picture. The shared
       // contain-fit left that city small in a field of sand. The backdrop
       // gets the same frame so the shore stays above the roofs.
+      // A city that fits uses the same opening frame as before, including
+      // Boston's shore camera. A ring uses the bigger diamond so the outer
+      // lots, the roofs, and the lip all land on screen.
+      let viewBounds = CITY_BOUNDS;
       const frameFor = () => {
         const w = application.screen.width;
         const h = application.screen.height;
-        if (stateRef.current.theme === "Boston") return bostonOpening(w, h);
-        return gridPlacement(w, h);
+        const frame = frameForMap(stateRef.current.city?.map);
+        if (frame.standard) {
+          viewBounds = CITY_BOUNDS;
+          if (stateRef.current.theme === "Boston") return bostonOpening(w, h);
+          return gridPlacement(w, h);
+        }
+        viewBounds = frame.bounds;
+        return fitCityBounds(w, h, frame.bounds);
       };
       let placed = frameFor();
       let zoom = placed.scale;
@@ -393,7 +413,7 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         host.dataset.gridX = String(panX);
         host.dataset.gridY = String(panY);
       };
-      let cameraTheme = stateRef.current.theme;
+      let cameraSpan = "";
       const fit = () => {
         placed = frameFor();
         applyPlace(backdrop);
@@ -438,25 +458,38 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
       // hitBoxes is the same rectangles, used when a tap asks what it hit.
       const occluders = [];
       const hitBoxes = [];
-      const placeProp = (sprite, crop, mirror) => {
+      const placeProp = (sprite, crop, mirror, drawScale) => {
         // A negative scale draws the crop to the left of the anchor.
         // Parking the anchor on the right edge keeps the building on
         // the same lot. The pixels inside are swapped left to right.
+        // drawScale is 1 for every city that fits in the picture. A city
+        // so large the texture would pass 4096 is drawn smaller and this
+        // scale puts it back on the lot.
+        const mag = 1 / (drawScale > 0 ? drawScale : 1);
+        sprite.scale.y = mag;
         if (mirror) {
-          sprite.scale.x = -1;
-          sprite.position.set(crop.x + crop.w, crop.y);
+          sprite.scale.x = -mag;
+          sprite.position.set(crop.x + crop.w * mag, crop.y);
         } else {
-          sprite.scale.x = 1;
+          sprite.scale.x = mag;
           sprite.position.set(crop.x, crop.y);
         }
       };
       const upload = (live, light, themeName) => {
         const quarterNow = live.viewQuarter || 0;
-        const groundSig = `${themeName}|${light.phase}|q${quarterNow}|${live.map?.tiles}|${live.map?.period}`;
+        const frame = frameForMap(live.map);
+        const groundSig = `${themeName}|${light.phase}|q${quarterNow}|${live.map?.tiles}|${live.map?.period}|${frame.u0}|${frame.v0}|${frame.u1}|${frame.v1}|${frame.width}|${frame.height}`;
         if (groundSig !== groundKey) {
           groundKey = groundSig;
-          adoptTexture(groundSprite, canvasFromPixels(paintGroundPixels(live, light, { theme: themeName }), SCENE_W, SCENE_H));
-          texBytes = SCENE_W * SCENE_H * 4;
+          adoptTexture(
+            groundSprite,
+            canvasFromPixels(paintGroundPixels(live, light, { theme: themeName }), frame.width, frame.height),
+          );
+          // minX/minY are 0 and the scale is 1 when the city fits, so the
+          // ground stays at the corner of the world, where it always was.
+          groundSprite.position.set(frame.minX, frame.minY);
+          groundSprite.scale.set(1 / frame.drawScale);
+          texBytes = frame.width * frame.height * 4;
         }
         // Each prop keeps its own signature. A story going up repaints
         // that one building. A lighting change repaints all of them,
@@ -466,14 +499,14 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         let propBytes = 0;
         for (const prop of props) {
           alive.add(prop.id);
-          const sig = `${themeName}|${light.phase}|q${quarterNow}|${prop.mirror ? 1 : 0}|${prop.sig}`;
+          const sig = `${themeName}|${light.phase}|q${quarterNow}|${prop.mirror ? 1 : 0}|${prop.sig}|s${frame.drawScale}`;
           let sprite = propSprites.get(prop.id);
           if (sprite && sprite.propSig === sig) {
             sprite.zIndex = prop.depth;
             propBytes += sprite.propBytes || 0;
             continue;
           }
-          const crop = paintPropPixels(prop, light, themeName);
+          const crop = paintPropPixels(prop, light, themeName, live.map);
           if (!crop) {
             if (sprite) {
               depth.removeChild(sprite);
@@ -490,7 +523,7 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
             propSprites.set(prop.id, sprite);
           }
           adoptTexture(sprite, canvasFromPixels(crop.data, crop.w, crop.h));
-          placeProp(sprite, crop, prop.mirror);
+          placeProp(sprite, crop, prop.mirror, frame.drawScale);
           sprite.zIndex = prop.depth;
           sprite.propSig = sig;
           sprite.propBytes = crop.w * crop.h * 4;
@@ -513,16 +546,18 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         hitBoxes.length = 0;
         for (const prop of props) {
           const sprite = propSprites.get(prop.id);
-          const frame = sprite?.texture;
-          if (!frame || frame === Texture.EMPTY || !frame.width) continue;
+          const texture = sprite?.texture;
+          if (!texture || texture === Texture.EMPTY || !texture.width) continue;
           // scale.x is negative only for an ordinary building at 90° or
           // 270°. Landmarks stay at 1, so this left edge matches the
           // unflipped pixels. spriteBounds is the same math the tap uses.
+          // drawScale is 1 when the city fits, so the box is the texture.
+          const drawn = 1 / (frame.drawScale > 0 ? frame.drawScale : 1);
           const bounds = spriteBounds(
             sprite.position.x,
             sprite.position.y,
-            frame.width,
-            frame.height,
+            texture.width * drawn,
+            texture.height * drawn,
             sprite.scale.x,
           );
           occluders.push({ depth: prop.depth, ...bounds });
@@ -550,11 +585,15 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         world.alpha = fadeStart ? 0.35 + 0.65 * fadeT : 1;
         host.dataset.quarter = String(viewQuarter);
         const light = viewClock();
-        if (themeName !== cameraTheme) {
-          cameraTheme = themeName;
+        const themeObj = themeFor(themeName);
+        // Theme or ring size. A city that fits has u0 0 and u1 equal to
+        // tiles, so this stays put and the opening camera is not reset
+        // on every frame. Boston still gets its own frame inside fit().
+        const spanKey = `${themeName}|${shown.map?.u0 ?? 0}|${shown.map?.v0 ?? 0}|${shown.map?.u1 ?? shown.map?.tiles ?? 0}|${shown.map?.v1 ?? shown.map?.tiles ?? 0}`;
+        if (spanKey !== cameraSpan) {
+          cameraSpan = spanKey;
           fit();
         }
-        const themeObj = themeFor(themeName);
         const skyTop = themeSkyStop(light, themeObj, 0);
         const [r, g, b] = skyTop;
         application.renderer.background.color = (r << 16) + (g << 8) + b;
@@ -589,6 +628,14 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
           adoptTexture(skySprite, paintExtendedBackdrop(light, extra.top, extra.bottom, extra.left, extra.right, themeName));
           skySprite.position.set(-extra.left, -extra.top);
         }
+        // Crane, dust, cars, and bats call project(). A ring paints with the
+        // far corner shifted onto the prairie. A city that fits sets the
+        // same origin the picture has always used, then puts it back.
+        // celebrating and frameNow stay out here. The confetti and the
+        // plane run after the frame is restored, and they read both.
+        const celebrating = stateRef.current.celebrate;
+        const frameNow = performance.now();
+        withProjectFrame(frameForMap(shown.map), () => {
         upload(shown, light, themeName);
         const tiles = source.map?.tiles || MAP_TILES;
         let site = null;
@@ -623,14 +670,12 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         } else {
           siteFx.clear();
         }
-        const celebrating = stateRef.current.celebrate;
-        const frameNow = performance.now();
         const transitKey = `q${viewQuarter}|${(shown.transit || []).map((piece) => `${piece.mode}:${piece.index}`).join(",")}`;
         if (transitKey !== marksKey) {
           marksKey = transitKey;
           drawTransitMarks(marks, shown);
         }
-        for (const i of usedBuckets) buckets[i].clear();
+        for (const i of usedBuckets) buckets.get(i).clear();
         usedBuckets.clear();
         drawTransitMovers(layerFor, shown, frameNow, occluders);
         drawPopulation(layerFor, shown, frameNow, occluders);
@@ -656,6 +701,7 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
           bats.clear();
           batKey = "";
         }
+        });
         screenFx.clear();
         if (liveFx?.plane) {
           // Screen pixels, not city pixels. The cloth is towed from the
@@ -734,6 +780,7 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
           fitScale: placed.scale,
           fitX: placed.x,
           fitY: placed.y,
+          bounds: viewBounds,
           ...viewSize(),
         });
         zoom = next.zoom;
@@ -742,7 +789,7 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
         placeWorld();
       };
       const applyPan = () => {
-        const next = clampCityPan({ panX, panY, zoom, ...viewSize() });
+        const next = clampCityPan({ panX, panY, zoom, bounds: viewBounds, ...viewSize() });
         panX = next.panX;
         panY = next.panY;
         placeWorld();
@@ -894,7 +941,7 @@ export default function CityView({ city, fx, celebrate, theme = "Denver", viewRe
           // for iOS. The pinch is moved only for this render and put back
           // before the function returns, so the browser never paints it.
           share(meta) {
-            const frame = shareFrame(CITY_BOUNDS);
+            const frame = shareFrame(viewBounds);
             const saved = [fill, backdrop, world, screenFx].map((layer) => ({
               layer,
               x: layer.position.x,

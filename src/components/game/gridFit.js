@@ -23,6 +23,11 @@
 // the city away from the top-left and the point between the fingers slides
 // off that corner. placeZoom solves the pan so one scene pixel stays under
 // the fingers, then clampCityPan keeps the diamond from leaving the view.
+//
+// A ring past the square is a bigger diamond. fitCityBounds fits that
+// diamond, including the roof room and the lip, inside the phone or the
+// desktop window. A city that still fits does not call it. Boston and the
+// other themes keep gridPlacement or bostonOpening.
 
 import { SCENE_H, SCENE_W, cityDiamond } from "./sceneLayout";
 
@@ -53,6 +58,30 @@ export const MAX_GRID_ZOOM = 6;
 // diamond. 0.4 is a large slice of the phone, not a one-pixel sliver.
 // A diamond smaller than that slice stays fully inside the view instead.
 export const MIN_VISIBLE_FRACTION = 0.4;
+
+// Fit a diamond that is larger than the 1280×1000 picture. The pads leave
+// a strip of prairie at the sides and room for the rotate buttons under
+// the lip, and the whole diamond stays on screen.
+export function fitCityBounds(screenW, screenH, bounds) {
+  const w = Math.max(1, screenW);
+  const h = Math.max(1, screenH);
+  const padX = Math.max(8, Math.round(w * 0.03));
+  const padTop = Math.max(8, Math.round(h * 0.02));
+  const padBottom = Math.min(110, Math.max(72, Math.round(h * 0.12)));
+  const availW = Math.max(1, w - padX * 2);
+  const availH = Math.max(1, h - padTop - padBottom);
+  const cityW = Math.max(1, (bounds?.right ?? 0) - (bounds?.left ?? 0));
+  const cityH = Math.max(1, (bounds?.bottom ?? 0) - (bounds?.top ?? 0));
+  const scale = Math.min(availW / cityW, availH / cityH);
+  const left = bounds?.left ?? 0;
+  const right = bounds?.right ?? 0;
+  const top = bounds?.top ?? 0;
+  return {
+    scale,
+    x: (w - (left + right) * scale) / 2,
+    y: padTop + (availH - cityH * scale) / 2 - top * scale,
+  };
+}
 
 export function gridPlacement(screenW, screenH) {
   const w = Math.max(1, screenW);

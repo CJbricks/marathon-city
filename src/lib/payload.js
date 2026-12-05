@@ -9,15 +9,15 @@
 // cached best efforts inside this city's date window. This file does not
 // call Strava. A missing effort stays missing until the medal asks.
 //
-// A save can hold more buildings than the map has lots. replay() then
-// throws from takeLot ("Out of lots"). That throw used to leave this
-// function, so /api/session, /api/city/open, and /api/sync all failed on
-// every device: this one payload replays every saved city, and one throw
-// stopped the loop. Each save is replayed on its own. The one that does
-// not fit comes back with its id, name, theme, and run count, plus
-// `full: true` and `error: "out_of_lots"`, and without a layout. The other
-// cities still build. The runs stay in the store. Map size is not changed
-// here. A later change can add lots. See docs/NOTES.md.
+// A save can hold more buildings than the original square has lots.
+// simulate.js appends rings for that, so the city comes back with a layout.
+// This try/catch stays anyway. replay() used to throw from takeLot, and
+// that throw left this function, so /api/session, /api/city/open, and
+// /api/sync all failed on every device: this one payload replays every
+// saved city, and one throw stopped the loop. Each save is still replayed
+// on its own. If one replay throws, that save comes back with its id, name,
+// theme, and run count, plus full/error, and without a layout. The others
+// still build. The runs stay in the store. See docs/NOTES.md.
 
 import { getStore, storageKind } from "./db.js";
 import { cachedRecords } from "./effortFill.js";

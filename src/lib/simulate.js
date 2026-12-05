@@ -16,6 +16,14 @@
 // save with no city, never receives them.
 // replay() passes the save's city in as rules.city.
 //
+// The map is a fixed square (map.blocks, map.tiles, the center). Lots in
+// that square are ranked once, closest to the center first. When they run
+// out, takeLot appends a ring of lots around the square, then another ring
+// if that one fills. It does not grow the square. A bigger square would
+// move the center, and the ranking would put every building on a new lot.
+// The rings use the same center and the same closest-first order. A city
+// that still fits is the same layout as before.
+//
 // Each landmark keeps a small copy of the activity that unlocked it, or
 // that finished the capitol. The popup reads that copy. It does not ask
 // Strava. A city code replays the same rows the owner already saved.
@@ -140,6 +148,19 @@ function orderActivities(input, typeOf) {
   return acts;
 }
 
+// How far the streets have to reach. Only rings that received a lot are
+// painted. A ring generated so its near side can be compared, and then
+// not used, does not widen the city.
+function paintedSpan(overflow, tiles, period) {
+  let level = 0;
+  for (const lot of overflow) {
+    if (lot.used && lot.ringLevel > level) level = lot.ringLevel;
+  }
+  if (!level) return { u0: 0, v0: 0, u1: tiles, v1: tiles, rings: 0 };
+  const pad = level * period;
+  return { u0: -pad, v0: -pad, u1: tiles + pad, v1: tiles + pad, rings: level };
+}
+
 export function simulate(input, rules = rulesDefault) {
   const R = rules;
   const typeOf = (t) => {
@@ -186,6 +207,75 @@ export function simulate(input, rules = rulesDefault) {
     l.ring = i < M.coreLots ? "core" : i < M.coreLots + M.innerLots ? "inner" : "outer";
   });
   let nextLot = 0;
+  // Overflow lots are not mixed into `lots`. That array stays in the
+  // original closest-first order, so a city that fits never sees a ring.
+  const overflow = [];
+  let generatedRings = 0;
+  let aheadCache = null;
+
+  function mod(n, m) {
+    return ((n % m) + m) % m;
+  }
+
+  function ringCells(level) {
+    const pad = level * period;
+    const prev = (level - 1) * period;
+    const u0 = -pad;
+    const v0 = -pad;
+    const u1 = tiles + pad;
+    const v1 = tiles + pad;
+    const added = [];
+    for (let y = v0; y < v1; y++) {
+      for (let x = u0; x < u1; x++) {
+        if (x >= -prev && x < tiles + prev && y >= -prev && y < tiles + prev) continue;
+        if (mod(x, period) === 0 || mod(y, period) === 0) continue;
+        const dx = x + 0.5 - center;
+        const dy = y + 0.5 - center;
+        added.push({
+          x,
+          y,
+          d: Math.hypot(dx, dy),
+          a: (Math.atan2(dy, dx) + 2 * Math.PI) % (2 * Math.PI),
+          ring: "outer",
+          ringLevel: level,
+        });
+      }
+    }
+    return added;
+  }
+
+  // Why: the lots above are already in closest-to-center order. Enlarging
+  // map.blocks would rebuild that list around a new center and move every
+  // building. A ring is extra lots outside the square. They are sorted the
+  // same way, closest to the old center first. A corner of the first ring
+  // is farther from the center than the near side of the next ring, so the
+  // next ring is generated before that corner is used. The old lots stay
+  // first. Same runs, same rings.
+  function nextRingMin() {
+    const level = generatedRings + 1;
+    if (!aheadCache || aheadCache.level !== level) {
+      let min = Infinity;
+      for (const cell of ringCells(level)) if (cell.d < min) min = cell.d;
+      aheadCache = { level, min };
+    }
+    return aheadCache.min;
+  }
+
+  function appendRing() {
+    generatedRings += 1;
+    aheadCache = null;
+    const added = ringCells(generatedRings);
+    if (!added.length) return 0;
+    overflow.push(...added);
+    overflow.sort((p, q) => p.d - q.d || p.a - q.a);
+    return added.length;
+  }
+
+  function claim(lot) {
+    lot.used = true;
+    nextLot++;
+    return { x: lot.x, y: lot.y, ring: lot.ring, lotRef: lot };
+  }
 
   // Buildings take the nearest empty lot. Parks and landmarks skip downtown
   // so the core stays a skyline. frontBias picks a visible lot facing the
@@ -195,15 +285,39 @@ export function simulate(input, rules = rulesDefault) {
     // held is a lot set aside for a city landmark that has not unlocked
     // yet. Denver never sets it, so a Denver lot is chosen exactly as before.
     const open = (l) => !l.used && !l.held && !skip.includes(l.ring);
-    let lot;
-    if (frontBias > 1) {
-      const cand = lots.filter(open).slice(0, frontBias);
-      lot = cand.sort((a, b) => b.x + b.y - (a.x + a.y) || a.d - b.d)[0];
-    } else lot = lots.find(open);
-    if (!lot) throw new Error("Out of lots: enlarge map.blocks in src/lib/rules.js");
-    lot.used = true;
-    nextLot++;
-    return { x: lot.x, y: lot.y, ring: lot.ring, lotRef: lot };
+    const pick = (list) => {
+      if (frontBias > 1) {
+        const cand = list.filter(open).slice(0, frontBias);
+        return cand.sort((a, b) => b.x + b.y - (a.x + a.y) || a.d - b.d)[0];
+      }
+      return list.find(open);
+    };
+    const inSquare = pick(lots);
+    if (inSquare) return claim(inSquare);
+    for (;;) {
+      const openLots = overflow.filter(open);
+      const ahead = nextRingMin();
+      // The next ring can contain a lot closer than a corner of this one.
+      // Generate it before using anything farther than that. Lots already
+      // closer than the next ring are safe, and frontBias only looks at
+      // those, so a later ring cannot stall the picker.
+      if (openLots.length && openLots[0].d <= ahead) {
+        const safe = [];
+        for (const lot of openLots) {
+          if (lot.d > ahead) break;
+          safe.push(lot);
+          if (frontBias > 1 && safe.length >= frontBias) break;
+        }
+        const lot =
+          frontBias > 1
+            ? safe.sort((a, b) => b.x + b.y - (a.x + a.y) || a.d - b.d)[0]
+            : safe[0];
+        return claim(lot);
+      }
+      // A ring that adds nothing is a broken grid, not a full city. The
+      // payload catch still turns that throw into a flagged save.
+      if (!appendRing()) throw new Error("Out of lots: enlarge map.blocks in src/lib/rules.js");
+    }
   }
 
   const buildings = [];
@@ -776,6 +890,10 @@ export function simulate(input, rules = rulesDefault) {
       blockLots: M.blockLots,
       center,
       blocks: M.blocks,
+      // Inclusive start and exclusive end of the painted grid. Equal to
+      // 0 and tiles when every lot fit in the original square. A lookahead
+      // ring that was generated and not used does not widen this.
+      ...paintedSpan(overflow, tiles, period),
     },
     buildings: publicBuildings,
     landmarks,

@@ -1,13 +1,29 @@
-// One save can need more buildings than the map has lots. cityPayload
-// replays every save. This test checks that the over-full one is flagged
-// and left without a layout, and that the saves around it still build.
-// The map size is the real one. Nothing here grows map.blocks.
+// One save can need more buildings than the original square has lots.
+// Those buildings go on a ring now, so the save builds. The try/catch in
+// payload.js is still here: if replay throws, that one save is flagged
+// and the saves around it still build. The map size is the real one.
+// Nothing here grows map.blocks.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getStore, resetStoreCache } from "./db.js";
 import { cityPayload } from "./payload.js";
+
+const boom = vi.hoisted(() => ({ on: false }));
+
+vi.mock("./replay.js", async () => {
+  const actual = await vi.importActual("./replay.js");
+  return {
+    ...actual,
+    replay(activities, save, asOf) {
+      if (boom.on && save?.name === "Packed") {
+        throw new Error("Out of lots: enlarge map.blocks in src/lib/rules.js");
+      }
+      return actual.replay(activities, save, asOf);
+    },
+  };
+});
 
 let dir;
 let errors;
@@ -32,6 +48,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  boom.on = false;
   errors.mockRestore();
   resetStoreCache();
   delete process.env.CITY_STORE_PATH;
@@ -42,7 +59,7 @@ afterEach(async () => {
 // The real rules decide that. This test does not stub the map.
 const OVERFLOW_MILES = 5000;
 
-describe("a city with more buildings than lots", () => {
+describe("a city with more buildings than the square", () => {
   async function seed() {
     const store = getStore();
     await store.ensureUser("runner");
@@ -55,7 +72,7 @@ describe("a city with more buildings than lots", () => {
     return { store, easy, packed, later };
   }
 
-  it("builds the other saves and flags the one that does not fit", async () => {
+  it("builds the packed save on a ring and still builds the others", async () => {
     const { store, easy, packed, later } = await seed();
     const body = await cityPayload("runner");
 
@@ -76,17 +93,47 @@ describe("a city with more buildings than lots", () => {
       id: packed.id,
       name: "Packed",
       city: "Austin",
-      runs: 1,
       totalRunMiles: OVERFLOW_MILES,
-      full: true,
-      error: "out_of_lots",
     });
-    expect(byName.Packed.buildings).toBeUndefined();
+    expect(byName.Packed.buildings).toBeGreaterThan(0);
+    expect(byName.Packed.full).toBeUndefined();
+    expect(byName.Packed.error).toBeUndefined();
     expect(await store.listActivities(packed.id)).toHaveLength(1);
-    expect(errors).toHaveBeenCalledWith("city replay failed", packed.id, expect.any(Error));
+    expect(errors).not.toHaveBeenCalled();
   });
 
-  it("flags the opened city and still returns the saves that fit", async () => {
+  it("opens the packed city with a layout", async () => {
+    const { store, packed } = await seed();
+    await store.setActive("runner", packed.id);
+    const body = await cityPayload("runner");
+
+    expect(body.save).toMatchObject({
+      id: packed.id,
+      name: "Packed",
+      city: "Austin",
+    });
+    expect(body.save.full).toBeUndefined();
+    expect(body.save.totalRunMiles).toBeUndefined();
+    expect(body.save.ownerId).toBeUndefined();
+    expect(body.city).not.toBeNull();
+    expect(body.city.map.rings).toBeGreaterThan(0);
+    expect(body.city.map.blocks).toBe(7);
+    expect(body.city.map.tiles).toBe(22);
+    expect(body.city.summary.totalRunMiles).toBe(OVERFLOW_MILES);
+    expect(body.activities).toHaveLength(1);
+    expect(body.activities[0].miles).toBe(OVERFLOW_MILES);
+
+    const others = body.saves.filter((save) => save.id !== packed.id);
+    expect(others).toHaveLength(2);
+    for (const save of others) {
+      expect(save.buildings).toBeGreaterThan(0);
+      expect(save.full).toBeUndefined();
+      expect(save.error).toBeUndefined();
+    }
+  });
+
+  it("still flags one save when replay throws, and builds the others", async () => {
+    boom.on = true;
     const { store, packed } = await seed();
     await store.setActive("runner", packed.id);
     const body = await cityPayload("runner");
@@ -100,17 +147,14 @@ describe("a city with more buildings than lots", () => {
       full: true,
       error: "out_of_lots",
     });
-    expect(body.save.ownerId).toBeUndefined();
     expect(body.city).toBeNull();
-    expect(body.activities).toHaveLength(1);
-    expect(body.activities[0].miles).toBe(OVERFLOW_MILES);
-
     const others = body.saves.filter((save) => save.id !== packed.id);
     expect(others).toHaveLength(2);
     for (const save of others) {
       expect(save.buildings).toBeGreaterThan(0);
       expect(save.full).toBeUndefined();
-      expect(save.error).toBeUndefined();
     }
+    expect(await store.listActivities(packed.id)).toHaveLength(1);
+    expect(errors).toHaveBeenCalledWith("city replay failed", packed.id, expect.any(Error));
   });
 });

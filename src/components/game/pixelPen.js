@@ -5,6 +5,10 @@
 // A pen does not know which city it is drawing. Denver and a future
 // Austin both call box(), windows(), and dome(). The colors and the
 // silhouettes live in the theme.
+//
+// A ring can sit past the 1280×1000 picture. The optional space argument
+// maps those scene pixels into a larger buffer. With no space, put() and
+// span() are the original picture, so a city that fits is the same pixels.
 
 import { project } from "./sceneLayout";
 
@@ -32,7 +36,7 @@ export function pick(rand, list) {
   return list[Math.floor(rand() * list.length)];
 }
 
-export function createPen(data, width, height) {
+export function createPen(data, width, height, space) {
   // The box of pixels this pen has touched since the last reset. CityView
   // uses it to cut one building out of the shared buffer into its own
   // small texture, instead of keeping every building in one picture that
@@ -41,6 +45,13 @@ export function createPen(data, width, height) {
   let minY = height;
   let maxX = -1;
   let maxY = -1;
+  // Scene pixels outside the original picture. scale 1 copies them 1:1
+  // after sliding by sceneMin so a negative lot still lands in the buffer.
+  // A city that fits passes no space, and the branches below are skipped.
+  const sceneMinX = space?.minX || 0;
+  const sceneMinY = space?.minY || 0;
+  const sceneScale = space?.scale > 0 && space.scale !== 1 ? space.scale : 1;
+  const plain = !space || (sceneMinX === 0 && sceneMinY === 0 && sceneScale === 1);
 
   function touch(x, y) {
     if (x < minX) minX = x;
@@ -50,8 +61,13 @@ export function createPen(data, width, height) {
   }
 
   function put(x, y, c) {
-    x = Math.round(x);
-    y = Math.round(y);
+    if (!plain) {
+      x = Math.round((x - sceneMinX) * sceneScale);
+      y = Math.round((y - sceneMinY) * sceneScale);
+    } else {
+      x = Math.round(x);
+      y = Math.round(y);
+    }
     if (x < 0 || y < 0 || x >= width || y >= height || !c) return;
     touch(x, y);
     const i = (y * width + x) * 4;
@@ -65,11 +81,20 @@ export function createPen(data, width, height) {
   // slow part of the old painter, and this picture has four times as
   // many pixels as the 640×500 one.
   function span(x0, x1, y, c) {
-    y = Math.round(y);
+    if (!plain) {
+      y = Math.round((y - sceneMinY) * sceneScale);
+      if (x1 < x0) [x0, x1] = [x1, x0];
+      x0 = Math.ceil((x0 - sceneMinX) * sceneScale);
+      x1 = Math.floor((x1 - sceneMinX) * sceneScale);
+    } else {
+      y = Math.round(y);
+      if (x1 < x0) [x0, x1] = [x1, x0];
+      x0 = Math.ceil(x0);
+      x1 = Math.floor(x1);
+    }
     if (y < 0 || y >= height || !c) return;
-    if (x1 < x0) [x0, x1] = [x1, x0];
-    x0 = Math.max(0, Math.ceil(x0));
-    x1 = Math.min(width - 1, Math.floor(x1));
+    x0 = Math.max(0, x0);
+    x1 = Math.min(width - 1, x1);
     if (x0 > x1) return;
     touch(x0, y);
     touch(x1, y);
@@ -84,14 +109,22 @@ export function createPen(data, width, height) {
   }
 
   function fillPoly(pts, c) {
-    let y0 = height;
-    let y1 = 0;
+    let y0 = plain ? height : Infinity;
+    let y1 = plain ? 0 : -Infinity;
     for (const p of pts) {
       if (p[1] < y0) y0 = p[1];
       if (p[1] > y1) y1 = p[1];
     }
-    y0 = Math.max(0, Math.floor(y0));
-    y1 = Math.min(height - 1, Math.ceil(y1));
+    // The plain picture clips to the buffer here, which is also the scene.
+    // A ring's scene y can be negative or past the buffer height, and the
+    // span() call is what maps it in. Clipping first would cut the front lip.
+    if (plain) {
+      y0 = Math.max(0, Math.floor(y0));
+      y1 = Math.min(height - 1, Math.ceil(y1));
+    } else {
+      y0 = Math.floor(y0);
+      y1 = Math.ceil(y1);
+    }
     for (let y = y0; y <= y1; y += 1) {
       const xs = [];
       for (let i = 0; i < pts.length; i += 1) {

@@ -5,6 +5,7 @@
 // cannot carry the diamond off the view. These numbers are what CityView applies.
 import { describe, expect, it } from "vitest";
 import { SCENE_H, SCENE_W } from "./pixelScene";
+import { frameForMap } from "./sceneLayout";
 import {
   GRID_BOTTOM,
   GRID_LEFT,
@@ -13,6 +14,7 @@ import {
   MIN_VISIBLE_FRACTION,
   bostonOpening,
   clampCityPan,
+  fitCityBounds,
   gridPlacement,
   placeZoom,
   stepZoom,
@@ -329,5 +331,42 @@ describe("placeZoom", () => {
       sceneY: -400,
     });
     expect(overlap(raw.panX, raw.panY, 3, 390, 844).x).toBeLessThanOrEqual(0);
+  });
+});
+
+describe("fitCityBounds", () => {
+  const frame = frameForMap({ tiles: 22, u0: -3, v0: -3, u1: 25, v1: 25 });
+
+  it("keeps a one-ring diamond inside a phone and a desktop window", () => {
+    expect(frame.standard).toBe(false);
+    expect(frame.drawScale).toBe(1);
+    for (const [w, h] of [
+      [390, 844],
+      [1440, 900],
+    ]) {
+      const place = fitCityBounds(w, h, frame.bounds);
+      const left = place.x + frame.bounds.left * place.scale;
+      const right = place.x + frame.bounds.right * place.scale;
+      const top = place.y + frame.bounds.top * place.scale;
+      const bottom = place.y + frame.bounds.bottom * place.scale;
+      expect(left).toBeGreaterThan(-1);
+      expect(right).toBeLessThan(w + 1);
+      expect(top).toBeGreaterThan(-1);
+      expect(bottom).toBeLessThan(h + 1);
+    }
+  });
+
+  it("leaves the original square on the 1280×1000 picture", () => {
+    const base = frameForMap({ tiles: 22 });
+    expect(base).toMatchObject({
+      standard: true,
+      width: SCENE_W,
+      height: SCENE_H,
+      minX: 0,
+      minY: 0,
+      drawScale: 1,
+      originX: 640,
+      originY: 352,
+    });
   });
 });
