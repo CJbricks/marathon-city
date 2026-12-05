@@ -11,6 +11,9 @@
 // gothic on the title only. Boston passes theme="Boston": navy, ivory,
 // fired brick, wine, and a soft serif on the title only. The picker
 // enables every name in OPEN_THEMES. Boston replaced the New York card.
+// A save marked full still appears in this list. FULL is the note that
+// the map ran out of lots. Opening it shows the card, and the other
+// names still open.
 
 import { useEffect, useState } from "react";
 import { normalizeCityCode } from "@/lib/cityCode";
@@ -130,7 +133,8 @@ function SaveButtons({ saves, selectedId, onSelect }) {
           >
             {save.name || save.city || "DENVER"}
             <small>
-              {saveLabel(save)} - {miles} MI{save.code ? ` - CODE ${save.code}` : ""}
+              {saveLabel(save)} - {miles} MI{save.full ? " - FULL" : ""}
+              {save.code ? ` - CODE ${save.code}` : ""}
               {save.active ? " - PLAYING" : ""}
             </small>
           </button>

@@ -6,11 +6,16 @@
 // (save id, Strava id) keeps the overlap from building it twice. Another
 // saved city can still store the same Strava id for its own snapshot.
 // An empty pull does not move the timestamp, and the client asks for a distance.
+//
+// New rows are written before the city is rebuilt. If that rebuild throws
+// (a save with more buildings than lots), the rows stay. This route still
+// answers 200 with a payload that flags the city and leaves out the layout.
+// It does not delete or roll back the runs it just stored.
 
 import { NextResponse } from "next/server";
 import { getStore } from "@/lib/db";
 import { fillEfforts } from "@/lib/effortFill";
-import { cityPayload } from "@/lib/payload";
+import { cityPayload, degradedCityPayload } from "@/lib/payload";
 import { utcToday } from "@/lib/replay";
 import { getUserId } from "@/lib/session";
 import { fetchActivitiesSince, validTokens } from "@/lib/strava";
@@ -22,6 +27,19 @@ function sortNew(rows) {
   return [...rows].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.seq - b.seq));
 }
 
+async function rebuild(userId, saveId) {
+  try {
+    return await cityPayload(userId);
+  } catch (error) {
+    // Why: the runs are already in the store by the time we get here.
+    // A thrown rebuild used to become a 500, and the phone showed a
+    // failed sync for rows that were kept. Hand back the degraded
+    // payload instead. Nothing in this branch deletes activities.
+    console.error("city rebuild failed after sync", saveId, error);
+    return degradedCityPayload(userId, error);
+  }
+}
+
 export async function POST() {
   const userId = await getUserId();
   const store = getStore();
@@ -30,7 +48,7 @@ export async function POST() {
   if (!save) return NextResponse.json({ error: "No city yet." }, { status: 400 });
 
   if (save.demo) {
-    const payload = await cityPayload(userId);
+    const payload = await rebuild(userId, save.id);
     return NextResponse.json({ ...payload, needsManual: true, newActivities: [] });
   }
 
@@ -43,7 +61,7 @@ export async function POST() {
   }
   if (!tokens) {
     console.error("strava sync has no tokens");
-    const payload = await cityPayload(userId);
+    const payload = await rebuild(userId, save.id);
     return NextResponse.json({ ...payload, needsManual: true, newActivities: [] });
   }
 
@@ -71,12 +89,14 @@ export async function POST() {
   const fresh = sortNew(await store.addActivities(userId, save.id, fetched));
   console.log("strava sync stored", fresh.length, "of", fetched.length);
   if (fresh.length === 0) {
-    const payload = await cityPayload(userId);
+    const payload = await rebuild(userId, save.id);
     return NextResponse.json({ ...payload, needsManual: true, newActivities: [] });
   }
 
   // Timestamp moves only after the new rows are stored. A failed request
   // above never reaches this line, so the next press covers the same window.
+  // The rebuild is after this write on purpose. If drawing the city throws,
+  // these rows are already kept and rebuild() does not delete them.
   save.lastSyncedAt = new Date().toISOString();
   await store.saveCity(userId, save);
   // The new runs are the ones most likely to move a record. A few detail
@@ -87,6 +107,6 @@ export async function POST() {
   } catch {
     console.error("strava effort cache skipped");
   }
-  const payload = await cityPayload(userId);
+  const payload = await rebuild(userId, save.id);
   return NextResponse.json({ ...payload, needsManual: false, newActivities: fresh });
 }
