@@ -497,7 +497,9 @@ export function simulate(input, rules = rulesDefault) {
     log.push(`${date}  Landmark: ${spec.name} (${note})`);
   }
 
-  const runs = acts.filter((a) => a.kind === "run");
+  // A zero-mile row is dropped here too, so a quiet week and a streak
+  // do not treat it as a day the person ran.
+  const runs = acts.filter((a) => a.kind === "run" && a.h > 0);
   const weekCounts = new Map();
   for (const r of runs) {
     const w = weekStart(r.date);
@@ -625,6 +627,9 @@ export function simulate(input, rules = rulesDefault) {
       checkSideQuests(act);
       continue;
     }
+    // Why: hund() turns 0.004 miles into 0. That row must not start a
+    // building or count as one of the twelve courthouse runs.
+    if (!(act.h > 0)) continue;
 
     runCount++;
     act.runNumber = runCount;

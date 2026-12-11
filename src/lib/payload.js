@@ -5,7 +5,9 @@
 // the same function locally so it does not need a new request per frame.
 // Replaying three cities is the same function as replaying one. The miles
 // still come only from that city's own rows. `code` is the five digits
-// another phone can type to open this same city. `records` is the medal:
+// another phone can type to open this same city. `isOwner` is false on
+// that phone, so Reset, Log run, and Race day stay off. The owner id
+// itself is not in this JSON. `records` is the medal:
 // cached best efforts inside this city's date window. This file does not
 // call Strava. A missing effort stays missing until the medal asks.
 //
@@ -24,12 +26,13 @@ import { cachedRecords } from "./effortFill.js";
 import { isRunActivity, replay, utcToday, visibleActivities } from "./replay.js";
 import { stravaConfigured } from "./strava.js";
 
-// The page needs the city, not which account owns the row. ownerId stays
-// on the server so a shared city can keep two Strava clocks apart.
-function forClient(save) {
+// The page needs to know if this phone owns the city, not which account
+// id does. ownerId stays on the server. isOwner is what hides Reset,
+// Race day, and Log run when someone opened a city code.
+function forClient(save, userId) {
   if (!save) return null;
   const { ownerId, ...rest } = save;
-  return rest;
+  return { ...rest, isOwner: ownerId === userId };
 }
 
 function isOutOfLots(error) {
@@ -54,7 +57,7 @@ function countRuns(activities) {
   return { runs, totalRunMiles: Math.round(miles * 100) / 100 };
 }
 
-function baseSummary(save, active) {
+function baseSummary(save, active, userId) {
   return {
     id: save.id,
     name: save.name,
@@ -65,6 +68,7 @@ function baseSummary(save, active) {
     demo: Boolean(save.demo),
     code: save.code || null,
     active: Boolean(active),
+    isOwner: save.ownerId === userId,
   };
 }
 
@@ -83,8 +87,8 @@ async function replaySave(store, save, asOf) {
   }
 }
 
-function summarize(save, played, active) {
-  const summary = baseSummary(save, active);
+function summarize(save, played, active, userId) {
+  const summary = baseSummary(save, active, userId);
   if (!played.failed) {
     return {
       ...summary,
@@ -101,8 +105,8 @@ function summarize(save, played, active) {
   };
 }
 
-function presentSave(save, played) {
-  const client = forClient(save);
+function presentSave(save, played, userId) {
+  const client = forClient(save, userId);
   if (!client || !played?.failed) return client;
   const stats = countRuns(played.activities);
   return { ...client, ...failureFlags(played.failed), runs: stats.runs, totalRunMiles: stats.totalRunMiles };
@@ -130,7 +134,7 @@ export async function cityPayload(userId) {
       activeActivities = played.activities;
       activeCity = played.city;
     }
-    summaries.push(summarize(save, played, onScreen));
+    summaries.push(summarize(save, played, onScreen, userId));
   }
   if (playing && !active) {
     const played = await replaySave(store, playing, asOf);
@@ -146,7 +150,7 @@ export async function cityPayload(userId) {
     ? await cachedRecords(store, activeActivities, active, asOf)
     : { rows: [], pending: false, runs: 0, cached: 0 };
   return {
-    save: presentSave(active, activePlayed),
+    save: presentSave(active, activePlayed, userId),
     saves: summaries,
     activities: activeActivities,
     city: activeCity,
@@ -189,7 +193,7 @@ export async function degradedCityPayload(userId, error) {
     const onScreen = playing ? save.id === playing.id : save.active;
     const stats = countRuns(activities);
     summaries.push({
-      ...baseSummary(save, onScreen),
+      ...baseSummary(save, onScreen, userId),
       totalRunMiles: stats.totalRunMiles,
       runs: stats.runs,
       ...(onScreen ? flags : {}),
@@ -209,7 +213,7 @@ export async function degradedCityPayload(userId, error) {
   }
   const stats = countRuns(activeActivities);
   const client = active
-    ? { ...forClient(active), ...flags, runs: stats.runs, totalRunMiles: stats.totalRunMiles }
+    ? { ...forClient(active, userId), ...flags, runs: stats.runs, totalRunMiles: stats.totalRunMiles }
     : null;
   return {
     save: client,

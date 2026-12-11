@@ -1,7 +1,7 @@
 // The plane rule is easy to get off-by-one, so it has its own test
 // instead of being buried in the animation component.
 import { describe, expect, it } from "vitest";
-import { shouldFlyPlane, visibleActivities } from "./replay.js";
+import { isRunActivity, shouldFlyPlane, visibleActivities } from "./replay.js";
 
 const run = (miles, i) => ({ type: "Run", miles, date: "2024-01-0" + ((i % 9) + 1), stravaId: String(i) });
 
@@ -23,6 +23,15 @@ describe("shouldFlyPlane", () => {
       { type: "Trail Run", miles: 7 },
     ];
     expect(shouldFlyPlane(trail, trail[3])).toBe(true);
+  });
+});
+
+describe("isRunActivity", () => {
+  it("skips a run whose distance is zero", () => {
+    expect(isRunActivity({ type: "Run", miles: 0 })).toBe(false);
+    expect(isRunActivity({ type: "Run", miles: 0.004 })).toBe(false);
+    expect(isRunActivity({ type: "Run", miles: 0.005 })).toBe(true);
+    expect(isRunActivity({ type: "Ride", miles: 10 })).toBe(false);
   });
 });
 

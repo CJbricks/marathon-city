@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { getStore } from "@/lib/db";
+import { callerOwns } from "@/lib/ownership";
 import { cityPayload } from "@/lib/payload";
 import { getUserId } from "@/lib/session";
 
@@ -21,6 +22,11 @@ export async function POST(request) {
   await store.ensureUser(userId);
   const save = await store.getSave(userId);
   if (!save) return NextResponse.json({ error: "No city yet." }, { status: 400 });
+  // Why: a guest used to write this date onto the owner's row. The menu
+  // hides the button. This is the check that still runs if they post anyway.
+  if (!callerOwns(save, userId)) {
+    return NextResponse.json({ error: "Only the owner can set race day." }, { status: 403 });
+  }
   save.raceDate = cleanDate(body.raceDate);
   save.raceName = body.raceName ? String(body.raceName).trim() : null;
   // getSave is the city on screen. The other two saves keep their own race days.

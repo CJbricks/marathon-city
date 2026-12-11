@@ -104,6 +104,21 @@ describe("simulate", () => {
     expect(city.summary.pedestrians).toBe(207);
   });
 
+  it("does not start a lot for a run that rounds to zero miles", () => {
+    const city = simulate(
+      [
+        { type: "Run", date: "2024-01-01", miles: 0, seconds: 0, stravaId: "z", seq: 1 },
+        { type: "Run", date: "2024-01-02", miles: 0.004, seconds: 10, stravaId: "t", seq: 2 },
+        { type: "Run", date: "2024-01-03", miles: 2, seconds: 1200, stravaId: "r", seq: 3 },
+      ],
+      rules,
+    );
+    expect(city.summary.totalRunMiles).toBe(2);
+    expect(city.buildings).toHaveLength(1);
+    expect(city.buildings[0].startDate).toBe("2024-01-03");
+    expect(city.buildings[0].storiesBuilt).toBe(2);
+  });
+
   it("carries a partial mile onto the next run", () => {
     const tiny = [
       { type: "Run", date: "2024-01-01", miles: 1.25, seconds: 750, seq: 1, stravaId: "a" },

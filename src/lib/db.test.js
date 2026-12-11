@@ -169,20 +169,38 @@ describe("named saves", () => {
     expect((await store.getSave("guest")).id).toBe(city.id);
     expect((await store.getSave("guest")).lastSyncedAt).toBeNull();
 
-    await store.addActivities("guest", city.id, [run("guest-run", 4)]);
-    expect(await store.listActivities(city.id)).toHaveLength(1);
+    await store.addActivities("owner", city.id, [run("owner-run", 4)]);
+    expect(await store.addActivities("guest", city.id, [run("guest-run", 6)])).toEqual([]);
     expect(await store.addActivities("stranger", city.id, [run("nope", 1)])).toEqual([]);
+    expect(await store.listActivities(city.id)).toHaveLength(1);
 
     const stamped = await store.getSave("guest");
     stamped.lastSyncedAt = "2026-11-07T00:00:00.000Z";
+    stamped.raceDate = "2026-10-11";
+    stamped.raceName = "Guest marathon";
     await store.saveCity("guest", stamped);
-    expect((await store.getSave("owner")).lastSyncedAt).toBeNull();
+    const ownerAfter = await store.getSave("owner");
+    expect(ownerAfter.lastSyncedAt).toBeNull();
+    expect(ownerAfter.raceDate).toBeNull();
+    expect(ownerAfter.raceName).toBeNull();
     expect((await store.getSave("guest")).lastSyncedAt).toBe("2026-11-07T00:00:00.000Z");
 
+    await store.clearCity("guest", city.id);
+    expect(await store.listSaves("owner")).toHaveLength(1);
+    expect(await store.listActivities(city.id)).toHaveLength(1);
+    expect(await store.getSave("guest")).toBeNull();
+
+    await store.claimCode("guest", city.code);
     const body = await cityPayload("guest");
     expect(body.save.id).toBe(city.id);
     expect(body.save.code).toBe(city.code);
+    expect(body.save.isOwner).toBe(false);
+    expect(body.save.ownerId).toBeUndefined();
     expect(body.activities).toHaveLength(1);
+
+    const ownerBody = await cityPayload("owner");
+    expect(ownerBody.save.isOwner).toBe(true);
+    expect(ownerBody.save.ownerId).toBeUndefined();
   });
 
   it("keeps the watch time and builds Rockman's from an Austin save", async () => {

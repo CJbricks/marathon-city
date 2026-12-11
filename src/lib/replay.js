@@ -28,9 +28,13 @@ export function replay(activities, save, asOf = utcToday()) {
 }
 
 // Trail runs sit in rules.types.run, so the flyover and the build animation
-// treat them as runs. A ride still skips both.
+// treat them as runs. A ride still skips both. A run whose distance rounds
+// to 0.00 is not a run: it used to start an empty lot and still increment
+// the courthouse count.
 export function isRunActivity(activity) {
-  return Boolean(activity && rules.types.run.includes(activity.type));
+  if (!activity || !rules.types.run.includes(activity.type)) return false;
+  const miles = Math.round(Number(activity.miles) * 100) / 100;
+  return Number.isFinite(miles) && miles > 0;
 }
 
 // Every 4th run longer than 5 miles gets the plane. `runs` includes the

@@ -14,8 +14,9 @@
 // and which slot it will replace) is also written to sessionStorage. When
 // Strava returns, that draft is what the date and race screens finish.
 // The theme is "Denver" or "Austin". The typed name is not the theme.
-// A city code opens someone else's save on this phone. Logging a run
-// still needs this phone's own Strava login.
+// A city code opens someone else's save on this phone. isOwner is false
+// there, so Log run, Race day, and Reset are not shown, and the page
+// does not pull this phone's Strava into that city.
 //
 // Share my city asks CityView for a PNG of the canvas (sky, ground, and
 // the grid at the current pinch). The menu and the bottom bar are not in
@@ -28,6 +29,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
+import { shouldAutoSync, viewerOwns } from "@/lib/ownership";
 import { isRaceDay, uniqueLandmarkCount } from "@/lib/raceDay";
 import { randomQuote } from "@/lib/quotes";
 import { isRunActivity, replay, shouldFlyPlane } from "@/lib/replay";
@@ -247,8 +249,9 @@ export default function Game() {
           // A city that has never synced stays empty until something asks
           // Strava. The Log run button used to be the only ask, so a finished
           // sign-in left a blank skyline. Pull once on load when that is the case.
-          const neverSynced = body.connected && !body.save.demo && !body.save.lastSyncedAt;
-          if (neverSynced) {
+          // A guest's clock is also empty. shouldAutoSync refuses that
+          // case so opening a code does not import this phone's runs.
+          if (shouldAutoSync(body.save, body.connected)) {
             setNoticeOk(false);
             setNotice("SYNCING STRAVA");
             await importRef.current?.(body.activities || [], { askManual: false });
@@ -300,7 +303,7 @@ export default function Game() {
     setScreen("city");
     // The start-date choice is only known once the city row exists, so the
     // first Strava pull happens here rather than on the OAuth redirect.
-    if (next.connected && !next.save?.demo) {
+    if (shouldAutoSync(next.save, next.connected)) {
       await importRef.current?.(next.activities || [], { askManual: false });
     }
   }
@@ -358,8 +361,7 @@ export default function Game() {
     setPayload(body);
     cacheWrite(body);
     setScreen("city");
-    const neverSynced = body.save && body.connected && !body.save.demo && !body.save.lastSyncedAt;
-    if (neverSynced) {
+    if (shouldAutoSync(body.save, body.connected)) {
       setNoticeOk(false);
       setNotice("SYNCING STRAVA");
       await importRef.current?.(body.activities || [], { askManual: false });
@@ -490,12 +492,16 @@ export default function Game() {
         setScreen("city");
         return;
       }
-      setNoticeOk(true);
-      setNotice(`${fresh.length} RUNS FROM STRAVA`);
+      setNoticeOk(!body.truncated);
+      setNotice(body.truncated ? "SOME OLDER STRAVA RUNS DID NOT FIT." : `${fresh.length} RUNS FROM STRAVA`);
       return;
     }
     setNotice("");
     await playRuns(prior, fresh, body);
+    if (body.truncated) {
+      setNoticeOk(false);
+      setNotice("SOME OLDER STRAVA RUNS DID NOT FIT.");
+    }
   }
 
   useEffect(() => {
@@ -503,6 +509,7 @@ export default function Game() {
   });
 
   async function logRun() {
+    if (!viewerOwns(payload?.save)) return;
     // A shared city on a phone that has never signed into Strava cannot
     // pull that phone's runs until it does. Demo cities still type a distance.
     if (payload?.save && !payload.save.demo && !payload.connected && payload.stravaConfigured) {
@@ -529,8 +536,9 @@ export default function Game() {
     setPayload(body);
     cacheWrite(body);
     setScreen("city");
-    const neverSynced = body.save && body.connected && !body.save.demo && !body.save.lastSyncedAt;
-    if (neverSynced) {
+    // Why: a guest's lastSyncedAt is null. Auto-sync here used to import
+    // this phone's Strava history into the owner's city.
+    if (shouldAutoSync(body.save, body.connected)) {
       setNoticeOk(false);
       setNotice("SYNCING STRAVA");
       await importRef.current?.(body.activities || [], { askManual: false });
@@ -898,21 +906,28 @@ export default function Game() {
           {payload.save?.city && payload.save.city !== "Denver" ? (
             <p className="pixel-note">{payload.save.city.toUpperCase()}</p>
           ) : null}
-          <button type="button" className="pixel-btn gold" disabled={playing} onClick={() => { setMenu(false); logRun(); }}>
-            LOG RUN
-          </button>
+          {viewerOwns(payload.save) ? null : <p className="pixel-note">VIEWING A SHARED CITY</p>}
+          {viewerOwns(payload.save) ? (
+            <button type="button" className="pixel-btn gold" disabled={playing} onClick={() => { setMenu(false); logRun(); }}>
+              LOG RUN
+            </button>
+          ) : null}
           <button type="button" className="pixel-btn" disabled={sharing || full} onClick={shareMyCity}>
             SHARE MY CITY
           </button>
           <button type="button" className="pixel-btn" onClick={() => { setMenu(false); setNotice(""); setScreen("title"); }}>
             CITIES
           </button>
-          <button type="button" className="pixel-btn" onClick={() => { setMenu(false); setScreen("race"); }}>
-            RACE DAY
-          </button>
-          <button type="button" className="pixel-btn" onClick={() => { setMenu(false); setConfirmReset(true); }}>
-            RESET
-          </button>
+          {viewerOwns(payload.save) ? (
+            <button type="button" className="pixel-btn" onClick={() => { setMenu(false); setScreen("race"); }}>
+              RACE DAY
+            </button>
+          ) : null}
+          {viewerOwns(payload.save) ? (
+            <button type="button" className="pixel-btn" onClick={() => { setMenu(false); setConfirmReset(true); }}>
+              RESET
+            </button>
+          ) : null}
           <button type="button" className="pixel-btn" onClick={() => setMenu(false)}>
             CLOSE
           </button>
