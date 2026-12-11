@@ -1,10 +1,23 @@
 // Strava OAuth and activity fetch. Tokens stay in the store, which only
 // route handlers can touch. The browser receives a redirect, never the
 // client secret. Every value comes from the environment.
+//
+// Activity dates are the YYYY-MM-DD prefix of start_date_local. That
+// string is the athlete's clock with a Z stuck on the end. Parsing it
+// with Date and then reading the machine's local calendar moved a 5:30am
+// run onto the previous day whenever the server was not on UTC.
+
+import { calendarDayPrefix } from "./calendarDate.js";
 
 const TOKEN_URL = "https://www.strava.com/oauth/token";
 const AUTH_URL = "https://www.strava.com/oauth/authorize";
 const API = "https://www.strava.com/api/v3";
+
+// Strava pages are 200 activities. The cap is a safety stop, not the
+// normal end of a history. A full last page at the cap sets truncated
+// so the sync does not pretend the older runs were imported.
+export const ACTIVITY_PAGE_SIZE = 200;
+export const ACTIVITY_PAGE_CAP = 500;
 
 export function stravaConfigured() {
   return Boolean(
@@ -107,21 +120,31 @@ export function stravaStartLocal(activity) {
   return typeof local === "string" && local ? local : "";
 }
 
-function localDay(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return String(iso).slice(0, 10);
-  const z = (n) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`;
+// The athlete's calendar day. start_date_local wins. Its prefix is
+// already that day, so this does not convert timezones. start_date is
+// the UTC instant and is used only when the local string is missing.
+export function localDay(iso) {
+  return calendarDayPrefix(iso);
 }
 
-// `after` is a unix second. Strava returns newest-first pages of 200.
-export async function fetchActivitiesSince(accessToken, afterUnix) {
-  const all = [];
-  for (let page = 1; page < 50; page++) {
+export function activityDay(activity) {
+  const local = activity?.start_date_local;
+  if (typeof local === "string" && local.trim()) return localDay(local);
+  return localDay(activity?.start_date);
+}
+
+// `after` is a unix second. Strava returns newest-first pages.
+// `options.maxPages` is for tests. The route uses the cap above.
+export async function fetchActivitiesSince(accessToken, afterUnix, options = {}) {
+  const pageSize = ACTIVITY_PAGE_SIZE;
+  const maxPages = options.maxPages ?? ACTIVITY_PAGE_CAP;
+  const activities = [];
+  let truncated = false;
+  for (let page = 1; page <= maxPages; page++) {
     const url = new URL(`${API}/athlete/activities`);
     url.searchParams.set("after", String(Math.max(0, Math.floor(afterUnix))));
     url.searchParams.set("page", String(page));
-    url.searchParams.set("per_page", "200");
+    url.searchParams.set("per_page", String(pageSize));
     const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
     if (!response.ok) {
       console.error("strava activities request failed", response.status);
@@ -134,22 +157,28 @@ export async function fetchActivitiesSince(accessToken, afterUnix) {
     const batch = await response.json();
     if (!Array.isArray(batch) || batch.length === 0) break;
     for (const a of batch) {
-      const when = a.start_date_local || a.start_date;
-      all.push({
+      const date = activityDay(a);
+      // Why: a distance that rounds to 0.00 is not a run. Storing it
+      // used to start an empty lot and count toward the courthouse.
+      const miles = Math.round((Number(a.distance) / 1609.344) * 100) / 100;
+      if (!date || !(miles > 0)) continue;
+      const when = a.start_date || a.start_date_local;
+      activities.push({
         stravaId: String(a.id),
         type: stravaActivityType(a),
-        date: localDay(when),
-        miles: Math.round((a.distance / 1609.344) * 100) / 100,
+        date,
+        miles,
         seconds: a.moving_time || 0,
         title: a.name || "",
-        seq: Math.floor(new Date(a.start_date || when).getTime() / 1000),
+        seq: Math.floor(new Date(when).getTime() / 1000) || 0,
         startLocal: stravaStartLocal(a),
       });
     }
-    if (batch.length < 200) break;
+    if (batch.length < pageSize) break;
+    if (page === maxPages) truncated = true;
   }
-  console.log("strava activities fetched", all.length);
-  return all;
+  console.log("strava activities fetched", activities.length, truncated ? "truncated" : "complete");
+  return { activities, truncated };
 }
 
 // The list endpoint does not include best_efforts. Those are on the

@@ -15,6 +15,7 @@
 import { NextResponse } from "next/server";
 import { getStore } from "@/lib/db";
 import { fillEfforts } from "@/lib/effortFill";
+import { callerOwns } from "@/lib/ownership";
 import { cityPayload, degradedCityPayload } from "@/lib/payload";
 import { utcToday } from "@/lib/replay";
 import { getUserId } from "@/lib/session";
@@ -46,6 +47,11 @@ export async function POST() {
   await store.ensureUser(userId);
   const save = await store.getSave(userId);
   if (!save) return NextResponse.json({ error: "No city yet." }, { status: 400 });
+  // Why: the guest's sync clock starts empty, and the page used to treat
+  // that as "pull this phone's Strava into the city on screen."
+  if (!callerOwns(save, userId)) {
+    return NextResponse.json({ error: "Only the owner can log runs on this city." }, { status: 403 });
+  }
 
   if (save.demo) {
     const payload = await rebuild(userId, save.id);
@@ -74,8 +80,11 @@ export async function POST() {
   console.log("strava sync start", save.startMode || "all", after > 0 ? "window" : "full history");
 
   let fetched;
+  let truncated = false;
   try {
-    fetched = await fetchActivitiesSince(tokens.accessToken, after);
+    const page = await fetchActivitiesSince(tokens.accessToken, after);
+    fetched = page.activities;
+    truncated = page.truncated;
   } catch (error) {
     console.error("strava sync fetch failed");
     return NextResponse.json(
@@ -90,15 +99,20 @@ export async function POST() {
   console.log("strava sync stored", fresh.length, "of", fetched.length);
   if (fresh.length === 0) {
     const payload = await rebuild(userId, save.id);
-    return NextResponse.json({ ...payload, needsManual: true, newActivities: [] });
+    return NextResponse.json({ ...payload, needsManual: true, newActivities: [], truncated });
   }
 
   // Timestamp moves only after the new rows are stored. A failed request
   // above never reaches this line, so the next press covers the same window.
   // The rebuild is after this write on purpose. If drawing the city throws,
   // these rows are already kept and rebuild() does not delete them.
-  save.lastSyncedAt = new Date().toISOString();
-  await store.saveCity(userId, save);
+  // A truncated pull does not move the clock. The newest pages were stored,
+  // and the next Log run still asks for the same window instead of skipping
+  // the older runs that did not fit.
+  if (!truncated) {
+    save.lastSyncedAt = new Date().toISOString();
+    await store.saveCity(userId, save);
+  }
   // The new runs are the ones most likely to move a record. A few detail
   // requests happen here. The rest wait for the medal, and a Strava
   // failure still returns the city that was just saved.
@@ -108,5 +122,5 @@ export async function POST() {
     console.error("strava effort cache skipped");
   }
   const payload = await rebuild(userId, save.id);
-  return NextResponse.json({ ...payload, needsManual: false, newActivities: fresh });
+  return NextResponse.json({ ...payload, needsManual: false, newActivities: fresh, truncated });
 }

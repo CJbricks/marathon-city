@@ -15,6 +15,9 @@ src/lib/quotes.js          Reads prototype/quotes.json for the loading screen an
 src/lib/raceDay.js         Local-calendar check for the saved race date.
 src/lib/saves.js           Save name, 3-slot cap, and the resume-list label.
 src/lib/cityCode.js        Five-digit city code and the guess limit.
+src/lib/ownership.js       isOwner on the page, and the owner check the routes use.
+src/lib/calendarDate.js    A YYYY-MM-DD that does not roll into the next month.
+src/lib/manualRun.js       Typed miles and date for Log run.
 src/lib/db.js              Postgres if DATABASE_URL is set, otherwise .data/store.json.
 src/lib/schema.sql         Tables. `npm run migrate` applies this.
 src/lib/strava.js          OAuth URL, token exchange, refresh, activity fetch.
@@ -103,9 +106,11 @@ Every save gets a five-digit code when it is created, for example `04821`. The d
 
 The code is on the Resume list under the city's name, and in the Menu as `CODE 04821`. That is the thing to write down.
 
-**Enter city code** is on the opening screen, in the same pixel frame as the other screens. A correct code on another phone or browser loads that same city. It is not a copy. Runs added there show up for the owner too, and reset erases that city for both, because both are playing the one save. The new phone keeps its own user id. Strava tokens stay on that id, so **Log run** on a phone that has not signed in yet sends them through the existing Strava button. The client id and secret are still only in the server environment. A demo city does not ask for Strava. It still asks for a typed distance.
+**Enter city code** is on the opening screen, in the same pixel frame as the other screens. A correct code on another phone or browser loads that same city. It is not a copy. The new phone keeps its own user id. The payload says `isOwner: false` and does not include the owner's account id. The menu then hides **Log run**, **Race day**, and **Reset**, and shows "VIEWING A SHARED CITY". Share and Cities stay. The page does not call `/api/sync` for that view, even though the guest's sync clock is empty.
 
-Each phone keeps its own "last synced" clock. If they shared the city's clock, the second phone's sync would move the timestamp and the owner's next pull could skip runs.
+A guest who posts reset, sync, a typed distance, or a race day anyway is refused. Reset only clears that phone's playing pointer, so they leave and the city is still there for the owner. Sync and the typed distance answer 403. Race day answers 403 and the owner's date stays. The store does the same: `addActivities` and `clearCity` and the race fields on `saveCity` all require the owner id.
+
+The client id and secret are still only in the server environment. A demo city does not ask for Strava. The owner can still type a distance.
 
 ## The guess limit
 
@@ -115,11 +120,12 @@ The counter lives in `code_attempts`. A page load does not write it, and it does
 
 ## Log run
 
-`POST /api/sync` is the button. A connected city that has never synced calls it on its own, so the first sign-in does not wait for that press.
+`POST /api/sync` is the button, and only for the owner. A connected city the owner has never synced calls it on its own, so the first sign-in does not wait for that press. A guest view does not.
 
-- Demo mode, or no Strava token: the response says `needsManual`, and the page asks for a distance. `POST /api/sync/manual` stores that run. The stand-in pace is 10:00 per mile so a typed distance does not pretend to be a personal record.
-- Otherwise the handler refreshes the token if it is close to expiry, then asks Strava for activities after `last_synced_at` minus one hour. The first sync of a dated city starts at that date. The first sync of all-history starts at the beginning.
-- Rows already stored (same Strava id) are ignored. New rows are inserted. Only then is `last_synced_at` set to now. An empty pull does not move the timestamp.
+- Demo mode, or no Strava token: the response says `needsManual`, and the page asks for a distance. `POST /api/sync/manual` stores that run. The miles are rounded to hundredths first. `0.004` becomes `0.00` and is refused. The stand-in pace is 10:00 per mile so a typed distance does not pretend to be a personal record. An optional date has to be a real `YYYY-MM-DD`. `2026-02-31` is refused, because JavaScript would otherwise store March.
+- Otherwise the handler refreshes the token if it is close to expiry, then asks Strava for activities after `last_synced_at` minus one hour. The first sync of a dated city starts at that date. The first sync of all-history starts at the beginning. Pages are 200 activities and continue until a short page. If a safety cap stops the pull while the last page is still full, the response includes `truncated: true` and `last_synced_at` does not move, so the next press still covers that window.
+- The day on each row is the `YYYY-MM-DD` prefix of `start_date_local`. That string is the watch time with a `Z` on the end. Reading it through the server's local calendar used to put a 5:30am run on the previous day. `start_date` is used only when the local string is missing. A distance that rounds to `0.00` is not stored, and the simulator ignores one that is already in the file so it cannot start an empty lot.
+- Rows already stored (same Strava id) are ignored. New rows are inserted. Only then is `last_synced_at` set to now, unless the pull was truncated. An empty pull does not move the timestamp.
 - The browser animates each new run in order: the crane moves, stories grow, a mile counter ticks, and `+1 STORY` flashes. Every 4th run longer than 5 miles then plays an 8-second plane with a random quote. Several runs play one after another. There is no webhook and no polling.
 
 ## A city that runs out of lots
@@ -132,7 +138,7 @@ The map size is unchanged. `rules.js` `map.blocks`, the lot order, and `takeLot`
 
 Connect is a full-page trip, not a fetch. `/api/strava/start` sends the browser to Strava and sets a short `mc_oauth` cookie (httpOnly, SameSite=Lax, Path=/, Secure on Vercel). Strava sends the browser back to `/api/strava/callback` with a `code`, a `state`, and the `scope` the owner actually checked. Lax is what lets that cookie come back on this redirect. The callback checks `state`, refuses the login when `activity:read_all` is missing (private runs would be left out, and the city would stay empty), exchanges the code, and stores the tokens on `strava_tokens` for the `mc_user` id. That user id is written on the redirect response itself, so the next `/api/session` is the same person who just connected. The logs for this path say `strava callback stored tokens` or `strava callback rejected`. They do not include the code or the tokens.
 
-The callback does not download runs. The start date is chosen on the next screen. When that city is saved, and again when a connected city has never synced (`lastSyncedAt` is empty), the page calls `POST /api/sync`. Log run calls the same route later. The route refreshes the token if it is close to expiry, then pages through Strava `/athlete/activities` (200 at a time). `sport_type` `TrailRun` is stored as a run. Rows already stored under that Strava id are skipped. `last_synced_at` moves only after the new rows are in the database. A handful of new runs animate in. A long history is drawn as the finished city, with a note of how many runs came in, because playing every past run looks like a blank skyline. A failure shows that same note in red. Vercel logs `strava sync stored N of M` or `strava sync fetch failed`.
+The callback does not download runs. The start date is chosen on the next screen. When that city is saved, and again when the owner opens a connected city that has never synced (`lastSyncedAt` is empty and `isOwner` is not false), the page calls `POST /api/sync`. Log run calls the same route later. A guest does not. The route refreshes the token if it is close to expiry, then pages through Strava `/athlete/activities` (200 at a time) until a short page. `sport_type` `TrailRun` is stored as a run. Rows already stored under that Strava id are skipped. `last_synced_at` moves only after the new rows are in the database, and only when the pull was not cut short. A handful of new runs animate in. A long history is drawn as the finished city, with a note of how many runs came in, because playing every past run looks like a blank skyline. A failure shows that same note in red. Vercel logs `strava sync stored N of M` or `strava sync fetch failed`.
 
 ## Strava
 

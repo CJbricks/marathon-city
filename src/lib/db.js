@@ -13,7 +13,9 @@
 // is already there, and those notices were showing up on every /api/session.
 // A laptop with a new DATABASE_URL still runs `npm run migrate` once.
 // A city code is five digits stored on the save. Another browser that
-// types the code plays that same city. Their Strava login stays their own.
+// types the code can look at that city. It cannot delete it, change its
+// race day, or write runs into it. Reset on that phone only clears the
+// guest pointer. Their Strava login stays their own.
 //
 // Best efforts are cached by Strava activity id, not by the city. The
 // summary list Log run stores does not include them. A later detail
@@ -24,6 +26,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import postgres from "postgres";
 import { takeCityCode } from "./cityCode.js";
+import { callerOwns } from "./ownership.js";
 import { postgresOptions, runtimeUrl } from "./pgClient.mjs";
 import { SaveRejected, cleanName, planCreate } from "./saves.js";
 
@@ -314,42 +317,50 @@ function createJsonStore() {
     async saveCity(userId, save) {
       return update((data) => {
         const found = findSave(data, save.id);
-        if (!canPlay(data, userId, found)) return null;
-        const saves = readSaves(data, found.ownerId);
-        const index = saves.findIndex((row) => row.id === save.id);
-        if (index < 0) return null;
-        const isOwner = found.ownerId === userId;
-        // Slot, code, and active stay as they are. A race-day edit or a
-        // sync timestamp must not open a second "playing" city. A guest's
-        // sync clock is stored on their access row, not on the city.
-        saves[index] = {
-          ...saves[index],
-          name: cleanName(save.name) || saves[index].name,
-          city: save.city,
-          startMode: save.startMode,
-          startDate: save.startDate || null,
-          lastSyncedAt: isOwner ? save.lastSyncedAt || null : saves[index].lastSyncedAt,
-          demo: Boolean(save.demo),
-          raceDate: save.raceDate || null,
-          raceName: save.raceName || null,
-          code: saves[index].code,
-        };
-        writeSaves(data, found.ownerId, saves);
-        if (!isOwner) {
+        if (!found) return null;
+        if (!callerOwns(found, userId)) {
+          if (!canPlay(data, userId, found)) return null;
+          // Why: race day, the name, and the theme belong to the owner.
+          // A guest only moves their own sync clock, on the access row.
           data.access ||= {};
           data.access[userId] ||= {};
           data.access[userId][save.id] = {
             ...(data.access[userId][save.id] || {}),
             lastSyncedAt: save.lastSyncedAt || null,
           };
+          return viewSave(data, userId, found);
         }
+        const saves = readSaves(data, found.ownerId);
+        const index = saves.findIndex((row) => row.id === save.id);
+        if (index < 0) return null;
+        // Slot, code, and active stay as they are. A race-day edit or a
+        // sync timestamp must not open a second "playing" city.
+        saves[index] = {
+          ...saves[index],
+          name: cleanName(save.name) || saves[index].name,
+          city: save.city,
+          startMode: save.startMode,
+          startDate: save.startDate || null,
+          lastSyncedAt: save.lastSyncedAt || null,
+          demo: Boolean(save.demo),
+          raceDate: save.raceDate || null,
+          raceName: save.raceName || null,
+          code: saves[index].code,
+        };
+        writeSaves(data, found.ownerId, saves);
         return viewSave(data, userId, { ...saves[index], ownerId: found.ownerId });
       });
     },
     async clearCity(userId, saveId) {
       return update((data) => {
         const save = findSave(data, saveId);
-        if (!canPlay(data, userId, save)) return;
+        if (!save) return;
+        if (!callerOwns(save, userId)) {
+          // Why: reset used to delete the owner's city when a guest had
+          // the code. A guest only stops playing it. The runs stay.
+          if (data.guest?.[userId] === saveId) delete data.guest[userId];
+          return;
+        }
         const saves = readSaves(data, save.ownerId).filter((row) => row.id !== saveId);
         writeSaves(data, save.ownerId, saves);
         delete data.activities[saveId];
@@ -367,10 +378,11 @@ function createJsonStore() {
     },
     async addActivities(userId, saveId, rows) {
       return update((data) => {
-        // Runs are stored under the city id. The owner and anyone who
-        // opened the city code may add a run. A stranger may not.
+        // Runs are stored under the city id. Only the owner may add one.
+        // A guest used to be allowed, and Log run then imported that
+        // phone's Strava history into the owner's skyline.
         const save = findSave(data, saveId);
-        if (!canPlay(data, userId, save)) return [];
+        if (!callerOwns(save, userId)) return [];
         const have = new Set((data.activities[saveId] || []).map((a) => String(a.stravaId)));
         const fresh = rows.filter((a) => a.stravaId && !have.has(String(a.stravaId)));
         data.activities[saveId] = [...(data.activities[saveId] || []), ...fresh];
@@ -637,14 +649,23 @@ function createPostgresStore() {
       const [existing] = await sql`SELECT * FROM city_saves WHERE save_id = ${save.id}`;
       if (!existing) return null;
       const isOwner = existing.user_id === userId;
-      if (!isOwner && !(await this.hasAccess(userId, save.id))) return null;
+      if (!isOwner) {
+        if (!(await this.hasAccess(userId, save.id))) return null;
+        // Why: same rule as the file store. A guest must not write the
+        // owner's race day, name, or theme. Only their sync clock moves.
+        await sql`
+          UPDATE city_access SET last_synced_at = ${save.lastSyncedAt || null}
+          WHERE user_id = ${userId} AND save_id = ${save.id}
+        `;
+        return rowToSave(existing, userId, save.lastSyncedAt || null);
+      }
       const [row] = await sql`
         UPDATE city_saves SET
           name = ${cleanName(save.name) || save.name},
           city = ${save.city},
           start_mode = ${save.startMode},
           start_date = ${save.startDate || null},
-          last_synced_at = ${isOwner ? save.lastSyncedAt || null : existing.last_synced_at},
+          last_synced_at = ${save.lastSyncedAt || null},
           demo = ${Boolean(save.demo)},
           race_date = ${save.raceDate || null},
           race_name = ${save.raceName || null}
@@ -652,19 +673,20 @@ function createPostgresStore() {
         RETURNING *
       `;
       if (!row) return null;
-      if (!isOwner) {
-        await sql`
-          UPDATE city_access SET last_synced_at = ${save.lastSyncedAt || null}
-          WHERE user_id = ${userId} AND save_id = ${save.id}
-        `;
-        return rowToSave(row, userId, save.lastSyncedAt || null);
-      }
       return rowToSave(row, userId);
     },
     async clearCity(userId, saveId) {
       const [existing] = await sql`SELECT user_id FROM city_saves WHERE save_id = ${saveId}`;
       if (!existing) return;
-      if (existing.user_id !== userId && !(await this.hasAccess(userId, saveId))) return;
+      if (existing.user_id !== userId) {
+        // Why: a guest with the code used to delete the city. They only
+        // stop playing it. The owner's row and its runs stay.
+        await sql`
+          UPDATE users SET playing_save_id = NULL
+          WHERE id = ${userId} AND playing_save_id = ${saveId}
+        `;
+        return;
+      }
       await sql`DELETE FROM city_saves WHERE save_id = ${saveId}`;
       await sql`UPDATE users SET playing_save_id = NULL WHERE playing_save_id = ${saveId}`;
     },
@@ -677,7 +699,9 @@ function createPostgresStore() {
     async addActivities(userId, saveId, rows) {
       const [existing] = await sql`SELECT user_id FROM city_saves WHERE save_id = ${saveId}`;
       if (!existing) return [];
-      if (existing.user_id !== userId && !(await this.hasAccess(userId, saveId))) return [];
+      // Why: only the owner adds runs. A guest's Strava pull used to land
+      // on this save because access was enough.
+      if (existing.user_id !== userId) return [];
       const fresh = [];
       for (const a of rows) {
         const inserted = await sql`
