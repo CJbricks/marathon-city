@@ -21,6 +21,12 @@
 // summary list Log run stores does not include them. A later detail
 // request writes the five distances once, and a city-code visitor reads
 // that cache without a Strava token of their own.
+//
+// addActivities writes a batch in one step. Postgres used to INSERT one
+// row per query, so eight new runs were eight round trips. The file
+// store already appended the list in one write. Both stores now skip a
+// missing Strava id, an id this city already has, and a duplicate later
+// in the same batch, so a laptop file and Neon keep the same rows.
 
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -43,6 +49,36 @@ function empty() {
     stravaReads: [],
   };
 }
+
+// Shared by the file store and Postgres so a batch keeps the same rows
+// on a laptop and on Neon. The first copy of a new Strava id wins.
+export function pickNewActivities(existingIds, rows) {
+  const have = new Set([...(existingIds || [])].map((id) => String(id)));
+  const fresh = [];
+  for (const row of rows || []) {
+    const id = row?.stravaId != null && row.stravaId !== "" ? String(row.stravaId) : "";
+    if (!id || have.has(id)) continue;
+    have.add(id);
+    fresh.push(row);
+  }
+  return fresh;
+}
+
+// Postgres caps a statement at 65534 parameters. Each activity uses ten,
+// so a chunk stays well under that even on a first-history pull.
+const ACTIVITY_INSERT_CHUNK = 400;
+const ACTIVITY_INSERT_COLUMNS = [
+  "save_id",
+  "user_id",
+  "strava_id",
+  "type",
+  "activity_date",
+  "miles",
+  "moving_seconds",
+  "title",
+  "seq",
+  "start_local",
+];
 
 // efforts is JSON text in Postgres and an array in the file. A broken
 // value is treated as "not cached" so the next open can ask Strava again
@@ -383,9 +419,12 @@ function createJsonStore() {
         // phone's Strava history into the owner's skyline.
         const save = findSave(data, saveId);
         if (!callerOwns(save, userId)) return [];
-        const have = new Set((data.activities[saveId] || []).map((a) => String(a.stravaId)));
-        const fresh = rows.filter((a) => a.stravaId && !have.has(String(a.stravaId)));
-        data.activities[saveId] = [...(data.activities[saveId] || []), ...fresh];
+        const existing = data.activities[saveId] || [];
+        const fresh = pickNewActivities(
+          existing.map((a) => a.stravaId),
+          rows,
+        );
+        data.activities[saveId] = [...existing, ...fresh];
         return fresh;
       });
     },
@@ -702,22 +741,34 @@ function createPostgresStore() {
       // Why: only the owner adds runs. A guest's Strava pull used to land
       // on this save because access was enough.
       if (existing.user_id !== userId) return [];
-      const fresh = [];
-      for (const a of rows) {
+      // Why: the old loop was one INSERT per run. Eight new rows were
+      // eight round trips after Strava had already returned. One INSERT
+      // (chunked only for the parameter cap) stores the same batch.
+      const candidates = pickNewActivities([], rows);
+      if (!candidates.length) return [];
+      const values = candidates.map((a) => ({
+        save_id: saveId,
+        user_id: userId,
+        strava_id: String(a.stravaId),
+        type: a.type,
+        activity_date: a.date,
+        miles: a.miles,
+        moving_seconds: Math.round(a.seconds || 0),
+        title: a.title || "",
+        seq: a.seq || 0,
+        start_local: a.startLocal || null,
+      }));
+      const insertedById = new Map();
+      for (let i = 0; i < values.length; i += ACTIVITY_INSERT_CHUNK) {
+        const chunk = values.slice(i, i + ACTIVITY_INSERT_CHUNK);
         const inserted = await sql`
-          INSERT INTO activities (
-            save_id, user_id, strava_id, type, activity_date, miles, moving_seconds, title, seq, start_local
-          )
-          VALUES (
-            ${saveId}, ${userId}, ${String(a.stravaId)}, ${a.type}, ${a.date}, ${a.miles},
-            ${Math.round(a.seconds || 0)}, ${a.title || ""}, ${a.seq || 0}, ${a.startLocal || null}
-          )
+          INSERT INTO activities ${sql(chunk, ACTIVITY_INSERT_COLUMNS)}
           ON CONFLICT (save_id, strava_id) DO NOTHING
           RETURNING *
         `;
-        if (inserted.length) fresh.push(rowToActivity(inserted[0]));
+        for (const row of inserted) insertedById.set(String(row.strava_id), rowToActivity(row));
       }
-      return fresh;
+      return candidates.map((a) => insertedById.get(String(a.stravaId))).filter(Boolean);
     },
     async getEfforts(ids) {
       const wanted = [...new Set(ids.map((id) => String(id)).filter(Boolean))];

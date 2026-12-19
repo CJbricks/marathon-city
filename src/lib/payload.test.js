@@ -3,6 +3,11 @@
 // payload.js is still here: if replay throws, that one save is flagged
 // and the saves around it still build. The map size is the real one.
 // Nothing here grows map.blocks.
+//
+// cityPayload also reads each saved city's activities together, and it
+// asks for the save list, the playing city, and the Strava tokens in one
+// round. The overlap test below holds each of those reads open so a
+// sequential wait would show up as a max of one in flight.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -156,5 +161,42 @@ describe("a city with more buildings than the square", () => {
     }
     expect(await store.listActivities(packed.id)).toHaveLength(1);
     expect(errors).toHaveBeenCalledWith("city replay failed", packed.id, expect.any(Error));
+  });
+});
+
+describe("city payload reads", () => {
+  it("lists each city's activities together, and reads saves with the tokens", async () => {
+    const store = getStore();
+    await store.ensureUser("runner");
+    const easy = await store.createSave("runner", { name: "Easy", city: "Denver", startMode: "all" });
+    await store.addActivities("runner", easy.id, [run("easy", 3, "2024-03-01")]);
+    const later = await store.createSave("runner", { name: "Later", city: "Boston", startMode: "all" });
+    await store.addActivities("runner", later.id, [run("later", 4, "2024-04-02")]);
+
+    const inflight = { activities: 0, maxActivities: 0, setup: 0, maxSetup: 0 };
+    const hold = () => new Promise((resolve) => setTimeout(resolve, 40));
+    const wrap = (name, bucket, maxKey) => {
+      const original = store[name].bind(store);
+      store[name] = async (...args) => {
+        inflight[bucket] += 1;
+        inflight[maxKey] = Math.max(inflight[maxKey], inflight[bucket]);
+        try {
+          await hold();
+          return await original(...args);
+        } finally {
+          inflight[bucket] -= 1;
+        }
+      };
+    };
+    wrap("listActivities", "activities", "maxActivities");
+    wrap("listSaves", "setup", "maxSetup");
+    wrap("getSave", "setup", "maxSetup");
+    wrap("getTokens", "setup", "maxSetup");
+
+    const body = await cityPayload("runner");
+    expect(body.save.name).toBe("Later");
+    expect(body.saves).toHaveLength(2);
+    expect(inflight.maxActivities).toBeGreaterThan(1);
+    expect(inflight.maxSetup).toBeGreaterThan(1);
   });
 });

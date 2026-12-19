@@ -26,6 +26,13 @@
 // A save flagged full has no layout: the map ran out of lots. The screen
 // shows a short note instead of mounting the canvas, which would have
 // nothing to draw. Menu and Your cities still open the other saves.
+//
+// Log run sets syncing for the whole POST /api/sync, so a second tap
+// cannot start another pull, and a dropped network clears "SYNCING
+// STRAVA" instead of leaving that note up. One to twenty-four new runs
+// still build one at a time, with a short beat between them. Twenty-five
+// or more is a huge first history: that batch swaps in finished, because
+// playing every past run would look like a blank skyline for minutes.
 
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +41,7 @@ import { isRaceDay, uniqueLandmarkCount } from "@/lib/raceDay";
 import { randomQuote } from "@/lib/quotes";
 import { isRunActivity, replay, shouldFlyPlane } from "@/lib/replay";
 import { MAX_SAVES, cleanName } from "@/lib/saves";
+import { gapAfterRunMs, runBuildMs, shouldAnimateSync } from "@/lib/syncPlayback";
 import RecordsMedal from "./RecordsMedal";
 import { themeClass } from "./themes/names";
 import {
@@ -117,9 +125,11 @@ export default function Game() {
   const [forceReconnect, setForceReconnect] = useState(false);
   const [noticeOk, setNoticeOk] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [flash, setFlash] = useState(0);
   const flew = useRef(false);
   const playingRef = useRef(false);
+  const syncingRef = useRef(false);
   const importRef = useRef(null);
   const viewRef = useRef(null);
   const sharingRef = useRef(false);
@@ -415,7 +425,7 @@ export default function Game() {
       // A little slower than the first version so the dust at the base
       // of the lot is visible before the next story starts.
       const steps = 14;
-      const ms = Math.max(1500, Number(run.miles) * 600);
+      const ms = runBuildMs(run.miles);
       setBanner(fresh.length > 1 ? `RUN ${i + 1} OF ${fresh.length}` : "");
       for (let step = 1; step <= steps; step++) {
         const frac = step / steps;
@@ -450,6 +460,11 @@ export default function Game() {
           await sleep(50);
         }
       }
+      // Why: a batch used to snap from one finished building to the next
+      // crane. The beat is short on purpose: long enough to see the lot
+      // settle, short enough that eight runs still feel like one sitting.
+      const gap = gapAfterRunMs(i, fresh.length);
+      if (gap) await sleep(gap);
     }
     setFx(null);
     setBanner("");
@@ -460,47 +475,64 @@ export default function Game() {
   }
 
   async function importStrava(prior, { askManual }) {
+    // syncingRef blocks a second tap before React has painted the disabled
+    // button. Auto-sync on load uses the same path.
+    if (syncingRef.current || playingRef.current) return;
+    syncingRef.current = true;
+    setSyncing(true);
     setNoticeOk(false);
     setNotice("SYNCING STRAVA");
-    const response = await fetch("/api/sync", { method: "POST" });
-    const body = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      setNotice(body.error || "SYNC FAILED. TRY LOG RUN.");
-      return;
-    }
-    const fresh = body.newActivities || [];
-    if (body.needsManual || fresh.length === 0) {
-      setPayload(body);
-      cacheWrite(body);
-      if (askManual && (body.save?.demo || body.connected)) {
-        setNotice("");
-        setManual(true);
-      } else if (!body.connected && !body.save?.demo) {
-        setNotice("STRAVA IS NOT CONNECTED.");
-      } else {
-        setNotice("NO NEW RUNS FROM STRAVA.");
-      }
-      return;
-    }
-    // A full history can be hundreds of runs. Playing each one keeps the
-    // skyline on the first mile for a long time, which looks like a blank city.
-    if (fresh.length > 5) {
-      setPayload(body);
-      cacheWrite(body);
-      if (cityUnavailable(body)) {
-        setNotice("");
-        setScreen("city");
+    try {
+      const response = await fetch("/api/sync", { method: "POST" });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setNotice(body.error || "SYNC FAILED. TRY LOG RUN.");
         return;
       }
-      setNoticeOk(!body.truncated);
-      setNotice(body.truncated ? "SOME OLDER STRAVA RUNS DID NOT FIT." : `${fresh.length} RUNS FROM STRAVA`);
-      return;
-    }
-    setNotice("");
-    await playRuns(prior, fresh, body);
-    if (body.truncated) {
+      const fresh = body.newActivities || [];
+      if (body.needsManual || fresh.length === 0) {
+        setPayload(body);
+        cacheWrite(body);
+        if (askManual && (body.save?.demo || body.connected)) {
+          setNotice("");
+          setManual(true);
+        } else if (!body.connected && !body.save?.demo) {
+          setNotice("STRAVA IS NOT CONNECTED.");
+        } else {
+          setNotice("NO NEW RUNS FROM STRAVA.");
+        }
+        return;
+      }
+      // A full history can be hundreds of runs. Playing each one keeps the
+      // skyline on the first mile for a long time, which looks like a blank
+      // city. A normal batch, including eight runs, still builds one at a time.
+      if (!shouldAnimateSync(fresh.length)) {
+        setPayload(body);
+        cacheWrite(body);
+        if (cityUnavailable(body)) {
+          setNotice("");
+          setScreen("city");
+          return;
+        }
+        setNoticeOk(!body.truncated);
+        setNotice(body.truncated ? "SOME OLDER STRAVA RUNS DID NOT FIT." : `${fresh.length} RUNS FROM STRAVA`);
+        return;
+      }
+      setNotice("");
+      await playRuns(prior, fresh, body);
+      if (body.truncated) {
+        setNoticeOk(false);
+        setNotice("SOME OLDER STRAVA RUNS DID NOT FIT.");
+      }
+    } catch {
+      // Why: fetch throws on a dropped network, and the old path never
+      // cleared "SYNCING STRAVA". The runs may still have landed; the
+      // next Log run asks for the same window.
       setNoticeOk(false);
-      setNotice("SOME OLDER STRAVA RUNS DID NOT FIT.");
+      setNotice("SYNC FAILED. CHECK YOUR CONNECTION AND TRY LOG RUN.");
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
     }
   }
 
@@ -510,6 +542,7 @@ export default function Game() {
 
   async function logRun() {
     if (!viewerOwns(payload?.save)) return;
+    if (syncingRef.current || playingRef.current) return;
     // A shared city on a phone that has never signed into Strava cannot
     // pull that phone's runs until it does. Demo cities still type a distance.
     if (payload?.save && !payload.save.demo && !payload.connected && payload.stravaConfigured) {
@@ -908,7 +941,7 @@ export default function Game() {
           ) : null}
           {viewerOwns(payload.save) ? null : <p className="pixel-note">VIEWING A SHARED CITY</p>}
           {viewerOwns(payload.save) ? (
-            <button type="button" className="pixel-btn gold" disabled={playing} onClick={() => { setMenu(false); logRun(); }}>
+            <button type="button" className="pixel-btn gold" disabled={playing || syncing} onClick={() => { setMenu(false); logRun(); }}>
               LOG RUN
             </button>
           ) : null}
