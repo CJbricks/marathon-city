@@ -1,12 +1,14 @@
 // The file store is the laptop stand-in for Postgres. These tests check
 // the three-city cap, the name, and that one city's runs do not leak into
-// another. The same methods exist on the Postgres store.
+// another. The same methods exist on the Postgres store. A batch of new
+// runs is stored in one write, and pickNewActivities is the filter both
+// stores share so a duplicate id in the same pull is kept once.
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { peekAttempt, recordFailure } from "./cityCode.js";
-import { getStore, resetStoreCache } from "./db.js";
+import { getStore, pickNewActivities, resetStoreCache } from "./db.js";
 import { cityPayload } from "./payload.js";
 import { SaveRejected } from "./saves.js";
 
@@ -270,6 +272,24 @@ describe("named saves", () => {
     expect(await store.listReadStamps(Date.now() - 26 * 60 * 60 * 1000)).toEqual([]);
     await store.recordRead(new Date());
     expect(await store.listReadStamps(0)).toHaveLength(1);
+  });
+
+  it("stores a batch of new runs and keeps the first copy of a repeated id", async () => {
+    const store = getStore();
+    await store.ensureUser("user-1");
+    const save = await store.createSave("user-1", { name: "Batch", city: "Denver", startMode: "all" });
+    const first = await store.addActivities("user-1", save.id, [
+      run("a", 3, "2026-04-01"),
+      run("b", 5, "2026-04-02"),
+      run("a", 9, "2026-04-03"),
+      { ...run("", 2, "2026-04-04"), stravaId: "" },
+    ]);
+    expect(first.map((row) => row.stravaId)).toEqual(["a", "b"]);
+    expect(first.map((row) => row.miles)).toEqual([3, 5]);
+    const second = await store.addActivities("user-1", save.id, [run("b", 5, "2026-04-02"), run("c", 6, "2026-04-05")]);
+    expect(second.map((row) => row.stravaId)).toEqual(["c"]);
+    expect((await store.listActivities(save.id)).map((row) => row.stravaId)).toEqual(["a", "b", "c"]);
+    expect(pickNewActivities(["a"], [run("a", 1), run("d", 2), run("d", 3)]).map((row) => row.stravaId)).toEqual(["d"]);
   });
 
   it("stores a failed-code lock on the device key", async () => {

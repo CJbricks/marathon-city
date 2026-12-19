@@ -20,6 +20,10 @@
 // on its own. If one replay throws, that save comes back with its id, name,
 // theme, and run count, plus full/error, and without a layout. The others
 // still build. The runs stay in the store. See docs/NOTES.md.
+//
+// listSaves, getSave, and getTokens do not depend on each other, and each
+// city's listActivities is its own read. They run together so a Log run
+// rebuild is not three sequential waits plus one query per saved city.
 
 import { getStore, storageKind } from "./db.js";
 import { cachedRecords } from "./effortFill.js";
@@ -115,18 +119,27 @@ function presentSave(save, played, userId) {
 export async function cityPayload(userId) {
   const store = getStore();
   await store.ensureUser(userId);
-  const saves = await store.listSaves(userId);
   // getSave follows a city code. listSaves does not, because a shared city
-  // is not one of this browser's three slots.
-  const playing = await store.getSave(userId);
+  // is not one of this browser's three slots. Tokens only decide
+  // `connected`. None of these three reads needs the others.
+  const [saves, playing, tokens] = await Promise.all([
+    store.listSaves(userId),
+    store.getSave(userId),
+    store.getTokens(userId),
+  ]);
   const asOf = utcToday();
   let active = null;
   let activePlayed = null;
   let activeActivities = [];
   let activeCity = null;
   const summaries = [];
-  for (const save of saves) {
-    const played = await replaySave(store, save, asOf);
+  // Why: each replay starts with that city's own listActivities. Waiting
+  // for Denver before asking for Austin added a round trip per save on
+  // every session, city open, and Log run.
+  const playedList = await Promise.all(saves.map((save) => replaySave(store, save, asOf)));
+  for (let i = 0; i < saves.length; i += 1) {
+    const save = saves[i];
+    const played = playedList[i];
     const onScreen = playing ? save.id === playing.id : save.active;
     if (onScreen) {
       active = save;
@@ -143,7 +156,6 @@ export async function cityPayload(userId) {
     activeActivities = played.activities;
     activeCity = played.city;
   }
-  const tokens = await store.getTokens(userId);
   // Read from the cache only. Opening the page must not call Strava;
   // the medal asks for a few missing efforts when someone taps it.
   const records = active
@@ -183,13 +195,19 @@ export async function degradedCityPayload(userId, error) {
   const summaries = [];
   let active = null;
   let activeActivities = [];
-  for (const save of listed) {
-    let activities = [];
-    try {
-      activities = visibleActivities(await store.listActivities(save.id), save);
-    } catch (listError) {
-      console.error("city payload fallback could not count runs", save.id, listError);
-    }
+  const listedActivities = await Promise.all(
+    listed.map(async (save) => {
+      try {
+        return visibleActivities(await store.listActivities(save.id), save);
+      } catch (listError) {
+        console.error("city payload fallback could not count runs", save.id, listError);
+        return [];
+      }
+    }),
+  );
+  for (let i = 0; i < listed.length; i += 1) {
+    const save = listed[i];
+    const activities = listedActivities[i];
     const onScreen = playing ? save.id === playing.id : save.active;
     const stats = countRuns(activities);
     summaries.push({

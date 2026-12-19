@@ -11,8 +11,17 @@
 // (a save with more buildings than lots), the rows stay. This route still
 // answers 200 with a payload that flags the city and leaves out the layout.
 // It does not delete or roll back the runs it just stored.
+//
+// fillEfforts is not on the response path. That helper can spend five
+// Strava detail calls, each with an 8s timeout, plus a string of Postgres
+// writes. Awaiting it held Log run after the eight new rows were already
+// stored. The medal panel already asks POST /api/records for missing
+// efforts when someone opens it, so the city can return first. after()
+// still pre-warms a few of the new runs once the response is on its way.
+// The duration log is the handler's own clock, and it does not include
+// that later fill.
 
-import { NextResponse } from "next/server";
+import { NextResponse, after as afterResponse } from "next/server";
 import { getStore } from "@/lib/db";
 import { fillEfforts } from "@/lib/effortFill";
 import { callerOwns } from "@/lib/ownership";
@@ -41,7 +50,25 @@ async function rebuild(userId, saveId) {
   }
 }
 
-export async function POST() {
+function scheduleEffortFill(store, accessToken, fresh, save) {
+  // Why: the medal still works if this never runs. Opening the panel
+  // fills the same cache. afterResponse is Next's after(), renamed so
+  // it does not clash with the unix `after` window below. It is what
+  // keeps the fill off the Log run wait on Vercel. Vitest calls this
+  // handler with no request scope, and after() throws there, so the
+  // fill is started without waiting in that case too.
+  const run = () =>
+    fillEfforts(store, accessToken, fresh, save, utcToday()).catch(() => {
+      console.error("strava effort cache skipped");
+    });
+  try {
+    afterResponse(run);
+  } catch {
+    void run();
+  }
+}
+
+async function handleSync() {
   const userId = await getUserId();
   const store = getStore();
   await store.ensureUser(userId);
@@ -114,13 +141,18 @@ export async function POST() {
     await store.saveCity(userId, save);
   }
   // The new runs are the ones most likely to move a record. A few detail
-  // requests happen here. The rest wait for the medal, and a Strava
-  // failure still returns the city that was just saved.
-  try {
-    await fillEfforts(store, tokens.accessToken, fresh, save, utcToday());
-  } catch {
-    console.error("strava effort cache skipped");
-  }
+  // requests still happen, after this response. The rest wait for the
+  // medal. A Strava failure in that fill does not change the city JSON.
+  scheduleEffortFill(store, tokens.accessToken, fresh, save);
   const payload = await rebuild(userId, save.id);
   return NextResponse.json({ ...payload, needsManual: false, newActivities: fresh, truncated });
+}
+
+export async function POST() {
+  const started = Date.now();
+  try {
+    return await handleSync();
+  } finally {
+    console.log("strava sync finished", Date.now() - started, "ms");
+  }
 }

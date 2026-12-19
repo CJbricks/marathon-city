@@ -6,6 +6,11 @@
 // distances are all absent, so the next page load does not ask again.
 // A rate-limit response is not cached. That run stays pending and the
 // batch stops.
+//
+// POST /api/sync schedules this after the city JSON is already on its
+// way. Log run must not wait on these detail calls. POST /api/records
+// still calls it when the medal opens, so a missed pre-warm only means
+// the panel fills on that tap.
 
 import { isRunActivity } from "./replay.js";
 import {
